@@ -19,6 +19,7 @@ const { db, log, genId, getSetting, setSetting, getReferralCredit, recordReferra
 const { verifyInitData } = require('../lib/telegram-auth');
 const { verifyAdCompletion, recordMonetagPostback, countVerifiedAds, adsEnabled } = require('./ads/verify');
 const { seedContents } = require('./seed');
+const { startDeliveryBot, getDeliveryBotStatus } = require('../bot/delivery-bot');
 
 const app = express();
 const PORT = parseInt(process.env.PORT || '3000', 10);
@@ -108,6 +109,17 @@ app.get('/', (req, res) => res.redirect('/admin/'));
 app.use('/admin', express.static(path.join(__dirname, '..', 'public', 'admin')));
 app.use('/miniapp', express.static(path.join(__dirname, '..', 'public', 'miniapp')));
 app.use('/thumbnails', express.static(THUMBS_DIR));
+
+// ---------- হেলথ চেক (Render লগ ছাড়াই বট চলছে কিনা দেখা যায়) ----------
+app.get('/api/health', (req, res) => {
+  const botStatus = getDeliveryBotStatus();
+  res.json({
+    ok: true,
+    uptime_seconds: Math.floor(process.uptime()),
+    ads_enabled: adsEnabled(),
+    delivery_bot: botStatus,
+  });
+});
 
 // ---------- পাবলিক API: কনটেন্ট ব্রাউজ ----------
 app.get('/api/contents', (req, res) => {
@@ -381,4 +393,13 @@ app.listen(PORT, () => {
   console.log(`\nContent Unlock Platform চলছে: http://localhost:${PORT}`);
   console.log(`  অ্যাডমিন: http://localhost:${PORT}/admin/`);
   console.log(`  মিনি অ্যাপ: http://localhost:${PORT}/miniapp/\n`);
+  // ডেলিভারি বট একই প্রসেসে চালু করা (Render ফ্রি প্ল্যানে আলাদা
+  // ওয়ার্কার চলে না — বট না চললে ডেলিভারি চিরকাল pending থাকে)।
+  // টোকেন না থাকলে startDeliveryBot() শুধু false ফেরত দেয়, সার্ভার চলতে থাকে।
+  try {
+    startDeliveryBot();
+  } catch (e) {
+    log('error', 'delivery_bot_start_failed', { message: e.message });
+    console.error('[ডেলিভারি বট] চালু হয়নি, সার্ভার তবু চলবে:', e.message);
+  }
 });

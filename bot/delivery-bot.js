@@ -1,13 +1,18 @@
 /**
- * bot/delivery-bot.js — টেলিগ্রাম ফাইল ডেলিভারি বট (আলাদা প্রসেস)
+ * bot/delivery-bot.js — টেলিগ্রাম ফাইল ডেলিভারি বট
  *
- * চালানো: npm run bot
+ * দুইভাবে চলে:
+ *  1. আলাদা প্রসেস: npm run bot
+ *  2. ওয়েব সার্ভারের ভেতরে: backend/server.js থেকে startDeliveryBot() ডাকা হয়
+ *     (Render ফ্রি প্ল্যানে শুধু একটাই Web Service চলে, তাই বট সার্ভারের
+ *     সাথেই চালাতে হয় — না হলে লাইভে ডেলিভারি চিরকাল pending থাকে।)
+ *
  * ডাটাবেসে pending ডেলিভারি দেখে টেলিগ্রাম বট এপিআই দিয়ে ফাইল পাঠায়।
  * স্ট্যাটাস: pending → processing → success / failed
  * ব্যর্থ হলে সর্বোচ্চ ৩ বার রিট্রাই — এক্সপোনেনশিয়াল ব্যাকঅফ (১০ সেকেন্ড, ৪০ সেকেন্ড, ১৬০ সেকেন্ড)
  *
  * টোকেন env TELEGRAM_BOT_TOKEN থেকে আসে — কোডে হার্ডকোড নয়, ফ্রন্টএন্ডে কখনো নয়।
- * টোকেন না থাকলে বট চালু হবে না, কিন্তু সার্ভার চলবে।
+ * টোকেন না থাকলে বট চালু হবে না (false ফেরত দেয়), কিন্তু সার্ভার চলবে।
  */
 require('dotenv').config({ path: require('path').join(__dirname, '..', '.env') });
 const fs = require('fs');
@@ -16,40 +21,26 @@ const TelegramBot = require('node-telegram-bot-api');
 const { db, log } = require('../backend/db');
 
 const TOKEN = process.env.TELEGRAM_BOT_TOKEN;
-if (!TOKEN) {
-  console.log('[ডেলিভারি বট] TELEGRAM_BOT_TOKEN নেই — বট চালু হচ্ছে না।');
-  console.log('[ডেলিভারি বট] README দেখে BotFather থেকে ডেলিভারি বট বানিয়ে .env-এ টোকেন বসান, তারপর npm run bot চালান।');
-  console.log('[ডেলিভারি বট] সার্ভার (npm start) টোকেন ছাড়াও চলবে — আনলক হলে ডেলিভারি pending থাকবে।');
-  process.exit(0);
-}
-
 const MAX_ATTEMPTS = 3;
 const BACKOFF_BASE_MS = 10 * 1000; // ১০ সেকেন্ড, তারপর ৪০, তারপর ১৬০
 const POLL_MS = 10 * 1000;
 const MINIAPP_URL = process.env.MINIAPP_URL || '';
 
-const bot = new TelegramBot(TOKEN, { polling: true });
-log('info', 'delivery_bot_started');
+// হেলথ রিপোর্টের জন্য স্ট্যাটাস (সার্ভারের /api/health এন্ডপয়েন্টে দেখা যায়)
+const status = {
+  enabled: !!TOKEN,
+  started: false,
+  startedAt: null,
+  lastTickAt: null,
+  lastTickError: null,
+  pollingErrors: 0,
+};
+let bot = null;
+let tickTimer = null;
 
-// গ্রুপ থেকে অটো-ইমপোর্ট চালু করা — GROUP_CHAT_ID না থাকলে শুধু সতর্কতা দিয়ে চলবে, বট থামবে না।
-try {
-  const { startGroupImport } = require('./group-import');
-  startGroupImport(bot);
-} catch (e) { log('warn', 'group_import_start_failed', { message: e.message }); }
-
-bot.onText(/\/start/, (msg) => {
-  const chatId = msg.chat.id;
-  try {
-    db.prepare(`INSERT INTO users (telegram_id, username, first_name) VALUES (?, ?, ?)
-      ON CONFLICT(telegram_id) DO UPDATE SET username=excluded.username, first_name=excluded.first_name`)
-      .run(chatId, msg.from.username || null, msg.from.first_name || null);
-  } catch (e) { log('error', 'bot_user_register_failed', { message: e.message }); }
-  const opts = MINIAPP_URL
-    ? { reply_markup: { inline_keyboard: [[{ text: '📂 ফাইল দেখুন', web_app: { url: MINIAPP_URL } }]] } }
-    : {};
-  bot.sendMessage(chatId, 'স্বাগতম! ফাইল পেতে মিনি অ্যাপ থেকে কনটেন্ট বেছে নিন, বিজ্ঞাপন দেখে আনলক করুন — আনলক হলে এই বটই ফাইল পাঠিয়ে দেবে।', opts)
-    .catch(e => log('error', 'bot_start_reply_failed', { message: e.message }));
-});
+function getDeliveryBotStatus() {
+  return { ...status };
+}
 
 async function processOne(delivery) {
   db.prepare("UPDATE deliveries SET status='processing', attempts=attempts+1 WHERE id=?").run(delivery.id);
@@ -86,15 +77,80 @@ async function processOne(delivery) {
 }
 
 async function tick() {
+  status.lastTickAt = new Date().toISOString();
   try {
     const due = db.prepare(`SELECT * FROM deliveries WHERE status='pending' AND attempts < ?
       AND (next_attempt_at IS NULL OR next_attempt_at <= datetime('now')) ORDER BY created_at ASC LIMIT 5`).all(MAX_ATTEMPTS);
     for (const d of due) await processOne(d);
+    status.lastTickError = null;
   } catch (e) {
+    status.lastTickError = e.message;
     log('error', 'delivery_tick_failed', { message: e.message });
   }
 }
 
-setInterval(tick, POLL_MS);
-tick();
-console.log('[ডেলিভারি বট] চলছে — প্রতি ১০ সেকেন্ডে pending ডেলিভারি দেখছে।');
+/**
+ * ডেলিভারি বট চালু করা। টোকেন না থাকলে false ফেরত দেয় (সার্ভারকে মারে না)।
+ * দুবার ডাকলে দ্বিতীয়বার কিছু করে না — একই প্রসেসে একটাই পোলিং চলে।
+ */
+function startDeliveryBot() {
+  if (status.started) return true;
+  if (!TOKEN) {
+    console.log('[ডেলিভারি বট] TELEGRAM_BOT_TOKEN নেই — বট চালু হচ্ছে না।');
+    console.log('[ডেলিভারি বট] README দেখে BotFather থেকে ডেলিভারি বট বানিয়ে .env-এ টোকেন বসান, তারপর সার্ভার রিস্টার্ট করুন।');
+    console.log('[ডেলিভারি বট] সার্ভার টোকেন ছাড়াও চলবে — আনলক হলে ডেলিভারি pending থাকবে।');
+    return false;
+  }
+
+  bot = new TelegramBot(TOKEN, { polling: true });
+  // পোলিং এরর (ভুল টোকেন, নেটওয়ার্ক, 409 কনফ্লিক্ট) সার্ভার প্রসেসকে
+  // মারতে পারবে না — শুধু লগ হবে, লুপ চলতে থাকবে।
+  bot.on('polling_error', (e) => {
+    status.pollingErrors += 1;
+    log('warn', 'delivery_polling_error', { message: e && e.message ? e.message : 'polling_error' });
+  });
+  bot.on('error', (e) => {
+    log('warn', 'delivery_bot_error', { message: e && e.message ? e.message : 'bot_error' });
+  });
+  log('info', 'delivery_bot_started');
+
+  // গ্রুপ থেকে অটো-ইমপোর্ট চালু করা — GROUP_CHAT_ID না থাকলে শুধু সতর্কতা দিয়ে চলবে, বট থামবে না।
+  try {
+    const { startGroupImport } = require('./group-import');
+    startGroupImport(bot);
+  } catch (e) { log('warn', 'group_import_start_failed', { message: e.message }); }
+
+  bot.onText(/\/start/, (msg) => {
+    const chatId = msg.chat.id;
+    try {
+      db.prepare(`INSERT INTO users (telegram_id, username, first_name) VALUES (?, ?, ?)
+        ON CONFLICT(telegram_id) DO UPDATE SET username=excluded.username, first_name=excluded.first_name`)
+        .run(chatId, msg.from.username || null, msg.from.first_name || null);
+    } catch (e) { log('error', 'bot_user_register_failed', { message: e.message }); }
+    const opts = MINIAPP_URL
+      ? { reply_markup: { inline_keyboard: [[{ text: '📂 ফাইল দেখুন', web_app: { url: MINIAPP_URL } }]] } }
+      : {};
+    bot.sendMessage(chatId, 'স্বাগতম! ফাইল পেতে মিনি অ্যাপ থেকে কনটেন্ট বেছে নিন, বিজ্ঞাপন দেখে আনলক করুন — আনলক হলে এই বটই ফাইল পাঠিয়ে দেবে।', opts)
+      .catch(e => log('error', 'bot_start_reply_failed', { message: e.message }));
+  });
+
+  tickTimer = setInterval(tick, POLL_MS);
+  tick();
+  status.started = true;
+  status.startedAt = new Date().toISOString();
+  console.log('[ডেলিভারি বট] চলছে — প্রতি ১০ সেকেন্ডে pending ডেলিভারি দেখছে।');
+  return true;
+}
+
+function stopDeliveryBot() {
+  if (tickTimer) { clearInterval(tickTimer); tickTimer = null; }
+  if (bot) { try { bot.stopPolling(); } catch { /* ignore */ } bot = null; }
+  status.started = false;
+}
+
+// সরাসরি চালালে (npm run bot): আলাদা প্রসেস হিসেবে বট চালু হবে।
+if (require.main === module) {
+  startDeliveryBot();
+}
+
+module.exports = { startDeliveryBot, stopDeliveryBot, getDeliveryBotStatus };
