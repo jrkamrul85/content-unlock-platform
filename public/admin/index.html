@@ -47,7 +47,7 @@
   .muted{color:var(--muted);font-size:12px}
   .log{font-family:monospace;font-size:12px;white-space:pre-wrap;word-break:break-word;max-height:300px;overflow:auto}
   #loginBox{max-width:380px;margin:60px auto}
-  .hidden{display:none}
+  .hidden{display:none!important}
   @media(max-width:640px){table{font-size:12px}.thumb{width:48px;height:36px}}
 </style>
 </head>
@@ -61,7 +61,6 @@
     <div style="height:12px"></div>
     <button id="loginBtn" style="width:100%">ঢুকুন</button>
     <p id="loginErr" class="muted" style="color:#dc2626"></p>
-    <p class="muted">ডিফল্ট পাসওয়ার্ড: changeme123 — প্রথমেই .env-এ বদলে নিন।</p>
   </div>
 
   <div id="app" class="hidden">

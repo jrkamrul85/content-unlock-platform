@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>প্রিমিয়াম ভাইরাল ভিডিও — মিনি অ্যাপ</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
+<!-- Monetag SDK — In-App Interstitial (zone 10706989). এই ট্যাগ শুধু show_10706989
+     ফাংশনটা বানায়; বিজ্ঞাপন নিজে থেকে দেখায় না — সেটা নিচে initMonetagInApp() করে। -->
+<script src="//libtl.com/sdk.js" data-zone="10706989" data-sdk="show_10706989"></script>
 <style>
   *{box-sizing:border-box}
   :root{
@@ -71,7 +74,7 @@
   .link-btn{width:52px;flex:0 0 52px;height:52px;border-radius:50%;border:1px solid var(--border-soft);background:rgba(255,255,255,.05);color:#00e5c0;font-size:20px;cursor:pointer}
   .card-actions{display:flex;gap:10px}
   .muted{color:var(--muted);font-size:13px}
-  .hidden{display:none}
+  .hidden{display:none!important}
 
   /* স্পন্সরড */
   .sponsored{border:1px solid var(--border-soft);border-radius:22px;padding:14px;margin-bottom:18px;background:var(--card2)}
@@ -186,10 +189,55 @@ function loadMonetagSdk(){
     document.head.appendChild(s);
   });
 }
+
+// ---------- Monetag In-App Interstitial ----------
+// ব্যবহারকারীর দেওয়া সেটআপ — হুবহু, কোনো মান বদলানো হয়নি। Monetag ডক অনুযায়ী
+// এই কলটা একটা অটো-শো সেশন চালু করে (৬ মিনিটে সর্বোচ্চ ২টি বিজ্ঞাপন, ৩০ সেকেন্ড
+// ব্যবধানে, প্রথমটি ৫ সেকেন্ড পর); Promise সিডিউল বসার সাথে সাথেই রিজলভ হয়,
+// কোনো বিজ্ঞাপন দেখার অপেক্ষায় নয়। একবার চালু হলে বারবার কল অগ্রাহ্য হয় —
+// তাই একবারই চালানো হয়। এই ফরম্যাটে ymid যায় না, তাই এর impression পোস্টব্যাক
+// আনলকের যাচাইয়ে গোনা হয় না — আনলকের গেট আগের মতো rewarded (ymid) ফ্লোতেই থাকে।
+let inAppStarted = false;
+let inAppStarting = false;
+function waitForMonetagFn(timeoutMs){
+  return new Promise((resolve) => {
+    const t0 = Date.now();
+    const tick = () => {
+      const fn = monetagShowFn();
+      if (fn) return resolve(fn);
+      if (Date.now() - t0 >= timeoutMs) return resolve(null);
+      setTimeout(tick, 250);
+    };
+    tick();
+  });
+}
+async function initMonetagInApp(){
+  if (inAppStarted || inAppStarting) return;
+  if (!adsConfig.zone_id){ console.warn('[monetag] inApp শুরু হয়নি — zone id নেই'); return; }
+  inAppStarting = true;
+  const showFn = await waitForMonetagFn(8000);
+  if (!showFn){ console.warn('[monetag] inApp শুরু হয়নি — SDK লোড হয়নি (নেটওয়ার্ক/ব্লক)'); inAppStarting = false; return; }
+  try {
+    await showFn({
+      type: 'inApp',
+      inAppSettings: {
+        frequency: 2,
+        capping: 0.1,
+        interval: 30,
+        timeout: 5,
+        everyPage: false
+      }
+    });
+    inAppStarted = true;
+    console.info('[monetag] inApp সেশন চালু — ৬ মিনিটে সর্বোচ্চ ২টি বিজ্ঞাপন');
+  } catch(e){
+    console.warn('[monetag] inApp শুরু হয়নি:', e && e.message ? e.message : e);
+  }
+  inAppStarting = false;
+}
 // সার্ভারে যাচাই করা বিজ্ঞাপন সংখ্যা পোল করা (পোস্টব্যাক আসতে কয়েক সেকেন্ড লাগে)
 // ফেরত: { viewed, ready }
-async function waitForAdsVerified(contentId, timeoutMs){
-  const t0 = Date.now();
+async function waitForAdsVerified(contentId, timeoutMs){  const t0 = Date.now();
   let last = { viewed: 0, ready: false };
   while (Date.now() - t0 < timeoutMs){
     try {
@@ -325,6 +373,8 @@ async function openDetail(id){
     const btn = document.getElementById('unlockBtn');
     const msg = document.getElementById('unlockMsg');
     btn.disabled = true;
+    // In-App সেশন চালু না থাকলে চালু করো (ফায়ার-অ্যান্ড-ফরগেট — আনলক আটকায় না)
+    initMonetagInApp();
     const doUnlock = async () => {
       btn.textContent = 'আনলক হচ্ছে...';
       const body = { content_id: id, initData };
@@ -400,7 +450,7 @@ document.querySelectorAll('.nav-item').forEach(b => b.onclick = () => {
   } else setNav(n);
 });
 document.getElementById('modal').addEventListener('click', (e) => { if (e.target.id === 'modal') e.target.classList.add('hidden'); });
-loadCats(); loadContents(); loadCredits(); registerReferral(); loadAdsConfig();
+loadCats(); loadContents(); loadCredits(); registerReferral(); loadAdsConfig().then(() => initMonetagInApp());
 </script>
 </body>
 </html>
