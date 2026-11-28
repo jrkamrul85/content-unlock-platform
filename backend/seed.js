@@ -11,12 +11,30 @@
  *   আংশিক ডিপ্লয়েও পরের ডিপ্লয় বাকিগুলো টপ-আপ করে দেয়।
  * - seed ফাইল দুইভাবে থাকতে পারে: সরাসরি .mp4/.jpg (raw কপি) অথবা
  *   .b64 (base64 টেক্সট — গিটহাবের snapshot-push বাইনারি নেয় না বলে)।
- *   .b64 হলে ডিকোড করে আসল বাইনারি লেখা হয়।
+ *   .b64 হলে ডিকোড করে আসল বাইনারি লেখা হয়। একটা বড় ফাইল একাধিক
+ *   .b64 পার্টে ভাগ করা থাকলে (stored_file অ্যারে) পার্টগুলো জোড়া দিয়ে
+ *   ডিকোড করা হয় — MCP রিকোয়েস্টের সাইজ সীমার (413) কারণে এটা দরকার।
  * - সিড ব্যর্থ হলেও সার্ভার থামবে না — শুধু লগে লেখা থাকবে।
  */
 const fs = require('fs');
 const path = require('path');
 const { db, log, genId } = require('./db');
+
+// seed/ থেকে একটা ফাইল ফিরিয়ে আনা: stored স্ট্রিং বা পার্টের অ্যারে হতে পারে;
+// .b64 হলে base64 ডিকোড, নইলে raw কপি। কোনো পার্ট না থাকলে false।
+function restoreStoredFile(seedDir, subdir, stored, destPath) {
+  const parts = Array.isArray(stored) ? stored : [stored];
+  if (!parts.length) return false;
+  const bufs = [];
+  for (const part of parts) {
+    const src = path.join(seedDir, subdir, part);
+    if (!fs.existsSync(src)) return false;
+    if (part.includes('.b64')) bufs.push(Buffer.from(fs.readFileSync(src, 'utf8'), 'base64'));
+    else bufs.push(fs.readFileSync(src));
+  }
+  fs.writeFileSync(destPath, Buffer.concat(bufs));
+  return true;
+}
 
 function seedContents({ seedDir, filesDir, thumbsDir }) {
   const result = { seeded: 0, skipped: 0, missing: 0 };
@@ -41,18 +59,12 @@ function seedContents({ seedDir, filesDir, thumbsDir }) {
 
     const storedFile = e.stored_file || e.file;
     const storedThumb = e.stored_thumbnail || e.thumbnail;
-    const srcFile = path.join(seedDir, 'files', storedFile);
-    if (!fs.existsSync(srcFile)) {
-      log('warn', 'seed_file_missing', { title: e.title, file: storedFile });
-      result.missing++;
-      continue;
-    }
     const destFile = path.join(filesDir, e.file);
     try {
-      if (storedFile.endsWith('.b64')) {
-        fs.writeFileSync(destFile, Buffer.from(fs.readFileSync(srcFile, 'utf8'), 'base64'));
-      } else {
-        fs.copyFileSync(srcFile, destFile);
+      if (!restoreStoredFile(seedDir, 'files', storedFile, destFile)) {
+        log('warn', 'seed_file_missing', { title: e.title, file: storedFile });
+        result.missing++;
+        continue;
       }
     } catch (err) {
       log('error', 'seed_copy_failed', { title: e.title, message: err.message });
@@ -62,18 +74,9 @@ function seedContents({ seedDir, filesDir, thumbsDir }) {
 
     let destThumb = null;
     if (e.thumbnail) {
-      const srcThumb = path.join(seedDir, 'thumbnails', storedThumb);
       destThumb = path.join(thumbsDir, e.thumbnail);
       try {
-        if (storedThumb && fs.existsSync(srcThumb)) {
-          if (storedThumb.endsWith('.b64')) {
-            fs.writeFileSync(destThumb, Buffer.from(fs.readFileSync(srcThumb, 'utf8'), 'base64'));
-          } else {
-            fs.copyFileSync(srcThumb, destThumb);
-          }
-        } else {
-          destThumb = null;
-        }
+        if (!restoreStoredFile(seedDir, 'thumbnails', storedThumb, destThumb)) destThumb = null;
       } catch (err) {
         log('warn', 'seed_thumb_failed', { title: e.title, message: err.message });
         destThumb = null;

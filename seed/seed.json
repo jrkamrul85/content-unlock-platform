@@ -71,7 +71,11 @@
     "ad_count": 3,
     "is_published": true,
     "is_featured": false,
-    "stored_file": "1795898941460-804793586.mp4.b64",
+    "stored_file": [
+      "1795898941460-804793586.mp4.b64.part1",
+      "1795898941460-804793586.mp4.b64.part2",
+      "1795898941460-804793586.mp4.b64.part3"
+    ],
     "stored_thumbnail": "1795898941627-708521542.jpg.b64"
   },
   {
