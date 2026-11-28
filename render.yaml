@@ -1,0 +1,42 @@
+# render.yaml — Render Blueprint (ফ্রি Web Service)
+# ব্যবহার: Render ড্যাশবোর্ডে New → Blueprint → এই রেপো বেছে নিন, অথবা
+# New → Web Service করে নিচের সেটিংস নিজে বসান।
+# ডেপ্লয় করতে Render অ্যাকাউন্ট লগইন লাগবে — এখানে শুধু প্রস্তুতি রাখা হয়েছে।
+services:
+  - type: web
+    name: content-unlock-platform
+    env: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    # PORT Render নিজে দেয় (env PORT) — বসাতে হয় না।
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_MINIAPP_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_MINIAPP_BOT_USERNAME
+        value: PremiumVideoHubBDBot
+      - key: MINIAPP_URL
+        sync: false
+      - key: GROUP_CHAT_ID
+        sync: false
+      - key: ADMIN_TELEGRAM_IDS
+        sync: false
+      - key: ADS_ENABLED
+        value: "false"
+      - key: ADS_PROVIDER
+        value: monetag
+      - key: MONETAG_SECRET
+        sync: false
+      - key: MONETAG_ZONE_ID
+        sync: false
+      - key: REFERRAL_CREDIT_PER_REFERRAL
+        value: "1"
+    # healthCheckPath: /api/contents

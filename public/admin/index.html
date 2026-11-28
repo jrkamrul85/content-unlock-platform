@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>অ্যাডমিন — কনটেন্ট আনলক প্ল্যাটফর্ম</title>
+<style>
+  *{box-sizing:border-box}
+  :root{
+    --bg:#f4f6fb; --surface:#fff; --border:#e3e8f0; --text:#1c2333; --muted:#64748b;
+    --muted2:#5b6b85; --input-border:#cbd5e1; --input-bg:#fff; --stat-bg:#eef4ff;
+    --ghost-bg:#eef2f7; --row-border:#eef2f7; --accent:#2563eb; --accent-hover:#1d4ed8;
+  }
+  [data-theme="dark"]{
+    --bg:#0a1620; --surface:#102a3a; --border:rgba(0,229,192,.22); --text:#eaf6f5; --muted:#8fb0b8;
+    --muted2:#8fb0b8; --input-border:rgba(255,255,255,.15); --input-bg:#0e2231; --stat-bg:#0e2434;
+    --ghost-bg:rgba(255,255,255,.07); --row-border:rgba(255,255,255,.08); --accent:#00b3ff; --accent-hover:#00e5c0;
+  }
+  body{margin:0;font-family:system-ui,-apple-system,"Noto Sans Bengali",sans-serif;background:var(--bg);color:var(--text)}
+  header{background:var(--surface);border-bottom:1px solid var(--border);padding:14px 18px;display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:5}
+  header h1{font-size:18px;margin:0}
+  main{max-width:980px;margin:0 auto;padding:16px}
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px;margin-bottom:16px}
+  .card h2{font-size:16px;margin:0 0 12px}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+  .stat{background:var(--stat-bg);border-radius:10px;padding:12px;text-align:center}
+  .stat b{font-size:22px;display:block}
+  .stat span{font-size:12px;color:var(--muted2)}
+  label{display:block;font-size:13px;margin:10px 0 4px;color:var(--text)}
+  input,select,textarea{width:100%;padding:10px;border:1px solid var(--input-border);border-radius:8px;font-size:14px;background:var(--input-bg);color:var(--text)}
+  input[type="checkbox"]{width:auto}
+  textarea{min-height:70px;resize:vertical}
+  button{background:var(--accent);color:#fff;border:0;border-radius:8px;padding:10px 16px;font-size:14px;cursor:pointer}
+  button:hover{background:var(--accent-hover)}
+  button.ghost{background:var(--ghost-bg);color:var(--text)}
+  button.danger{background:#dc2626}
+  button.small{padding:6px 10px;font-size:12px}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{text-align:left;padding:8px;border-bottom:1px solid var(--row-border);vertical-align:top}
+  th{color:var(--muted2);font-size:12px}
+  .thumb{width:64px;height:48px;object-fit:cover;border-radius:6px}
+  .badge{display:inline-block;padding:2px 8px;border-radius:20px;font-size:11px;background:#dcfce7;color:#166534}
+  .badge.off{background:#fee2e2;color:#991b1b}
+  .badge.warn{background:#fef3c7;color:#92400e}
+  .badge.gold{background:#fef3c7;color:#92400e}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .muted{color:var(--muted);font-size:12px}
+  .log{font-family:monospace;font-size:12px;white-space:pre-wrap;word-break:break-word;max-height:300px;overflow:auto}
+  #loginBox{max-width:380px;margin:60px auto}
+  .hidden{display:none}
+  @media(max-width:640px){table{font-size:12px}.thumb{width:48px;height:36px}}
+</style>
+</head>
+<body>
+<header><h1>📂 কনটেন্ট আনলক — অ্যাডমিন</h1><div class="row"><button id="themeBtn" class="ghost small" title="ডার্ক / হালকা থিম">🌙 ডার্ক</button><button id="logoutBtn" class="ghost small hidden">লগআউট</button></div></header>
+<main>
+  <div id="loginBox" class="card hidden">
+    <h2>অ্যাডমিন লগইন</h2>
+    <label>পাসওয়ার্ড</label>
+    <input type="password" id="pw" placeholder="অ্যাডমিন পাসওয়ার্ড" autocomplete="current-password">
+    <div style="height:12px"></div>
+    <button id="loginBtn" style="width:100%">ঢুকুন</button>
+    <p id="loginErr" class="muted" style="color:#dc2626"></p>
+    <p class="muted">ডিফল্ট পাসওয়ার্ড: changeme123 — প্রথমেই .env-এ বদলে নিন।</p>
+  </div>
+
+  <div id="app" class="hidden">
+    <div class="card">
+      <h2>ড্যাশবোর্ড</h2>
+      <div class="stats" id="stats"></div>
+    </div>
+
+    <div class="card">
+      <h2>➕ নতুন কনটেন্ট আপলোড</h2>
+      <form id="uploadForm" enctype="multipart/form-data">
+        <label>ফাইল * (ভিডিও / ছবি / অডিও / পিডিএফ / জিপ / ডকুমেন্ট — সর্বোচ্চ ২ জিবি)</label>
+        <input type="file" name="file" required>
+        <label>থাম্বনেইল (ছবি)</label>
+        <input type="file" name="thumbnail" accept="image/*">
+        <label>শিরোনাম</label>
+        <input type="text" name="title" placeholder="ফাইলের নাম না দিলে শিরোনাম হবে">
+        <label>বিবরণ</label>
+        <textarea name="description" placeholder="এই ফাইলটা কী, সংক্ষেপে লিখুন"></textarea>
+        <div class="row">
+          <div style="flex:1;min-width:140px"><label>ক্যাটাগরি</label><input type="text" name="category" value="general" list="catList"><datalist id="catList"><option value="general"></option><option value="Bangladesh"></option><option value="Trending"></option></datalist></div>
+          <div style="width:140px"><label>আনলক বিজ্ঞাপন সংখ্যা</label><input type="number" name="ad_count" value="3" min="0"></div>
+          <div><label>প্রকাশ</label><select name="is_published"><option value="1">প্রকাশিত</option><option value="0">খসড়া</option></select></div>
+          <div><label>ফিচারড</label><div class="row"><input type="checkbox" name="is_featured" value="1" style="margin-top:10px"><span class="muted">সবার উপরে দেখাবে</span></div></div>
+        </div>
+        <div style="height:12px"></div>
+        <button type="submit">আপলোড করুন</button>
+        <span id="uploadMsg" class="muted"></span>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2>⚙️ সেটিংস — রেফারেল</h2>
+      <div class="row">
+        <div style="flex:1;min-width:180px"><label>প্রতি রেফারে ক্রেডিট</label><input type="number" id="refCredit" value="1" min="0"></div>
+        <div><label>&nbsp;</label><button id="saveSettingsBtn">সংরক্ষণ করুন</button></div>
+        <span id="settingsMsg" class="muted"></span>
+      </div>
+      <p class="muted">ইনভাইট লিংক আকার: <span id="refLinkSample">https://t.me/আপনার-বট?start=ref_&lt;টেলিগ্রাম-আইডি&gt;</span> — মিনি অ্যাপে ইউজার নিজের লিংক পাবে।</p>
+    </div>
+
+    <div class="card">
+      <h2>🎁 রেফারেল ইতিহাস</h2>
+      <div style="overflow-x:auto"><table>
+        <thead><tr><th>যিনি রেফার করেছেন</th><th>নতুন ইউজার</th><th>ক্রেডিট</th><th>তারিখ</th></tr></thead>
+        <tbody id="referralRows"></tbody>
+      </table></div>
+    </div>
+
+    <div class="card">
+      <h2>কনটেন্ট তালিকা</h2>
+      <div style="overflow-x:auto"><table>
+        <thead><tr><th>থাম্ব</th><th>শিরোনাম / আইডি</th><th>ফাইল</th><th>বিজ্ঞাপন</th><th>অবস্থা</th><th>কাজ</th></tr></thead>
+        <tbody id="contentRows"></tbody>
+      </table></div>
+    </div>
+
+    <div class="card">
+      <h2>ডেলিভারি ইতিহাস</h2>
+      <div style="overflow-x:auto"><table>
+        <thead><tr><th>আইডি</th><th>ফাইল</th><th>ইউজার</th><th>অবস্থা</th><th>চেষ্টা</th><th>ভুল</th><th></th></tr></thead>
+        <tbody id="deliveryRows"></tbody>
+      </table></div>
+    </div>
+
+    <div class="card">
+      <h2>লগ</h2>
+      <div class="log" id="logBox"></div>
+      <div style="height:8px"></div>
+      <button class="ghost small" onclick="loadAll()">রিফ্রেশ</button>
+    </div>
+  </div>
+</main>
+<script>
+const $ = s => document.querySelector(s);
+// থিম টগল — ডার্ক / হালকা (পছন্দ ব্রাউজারে সংরক্ষিত থাকে)
+function applyTheme(t){ document.documentElement.setAttribute('data-theme', t); localStorage.setItem('admin_theme', t); $('#themeBtn').textContent = t === 'dark' ? '☀️ হালকা' : '🌙 ডার্ক'; }
+applyTheme(localStorage.getItem('admin_theme') || 'light');
+$('#themeBtn').onclick = () => applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+function fmtSize(n){ if(!n) return '-'; const u=['B','KB','MB','GB']; let i=0; while(n>=1024&&i<u.length-1){n/=1024;i++} return n.toFixed(1)+' '+u[i]; }
+async function api(path, opts={}){ const r=await fetch(path, {headers:{'Content-Type':'application/json'}, ...opts}); return r.json(); }
+
+async function checkMe(){
+  const me = await api('/api/admin/me');
+  if (me.isAdmin){ $('#loginBox').classList.add('hidden'); $('#app').classList.remove('hidden'); $('#logoutBtn').classList.remove('hidden'); loadAll(); }
+  else { $('#loginBox').classList.remove('hidden'); $('#app').classList.add('hidden'); $('#logoutBtn').classList.add('hidden'); }
+}
+$('#loginBtn').onclick = async () => {
+  const r = await api('/api/admin/login', {method:'POST', body: JSON.stringify({password: $('#pw').value})});
+  if (r.ok) checkMe(); else $('#loginErr').textContent = 'ভুল পাসওয়ার্ড';
+};
+$('#logoutBtn').onclick = async () => { await api('/api/admin/logout', {method:'POST'}); checkMe(); };
+
+async function loadAll(){
+  const s = await api('/api/admin/stats');
+  if (s.ok){
+    const st = s.stats;
+    $('#stats').innerHTML = [
+      ['মোট কনটেন্ট', st.contents], ['প্রকাশিত', st.published], ['ইউজার', st.users],
+      ['আনলক', st.unlocks], ['ডেলিভারি বাকি', st.deliveries_pending],
+      ['ডেলিভারি সফল', st.deliveries_success], ['ডেলিভারি ব্যর্থ', st.deliveries_failed],
+      ['রেফারেল', st.referrals || 0], ['মোট ক্রেডিট', st.credits_given || 0],
+    ].map(([k,v]) => `<div class="stat"><b>${v}</b><span>${k}</span></div>`).join('');
+  const set = await api('/api/admin/settings');
+  if (set.ok) $('#refCredit').value = set.settings.referral_credit_per_referral;
+  const rf = await api('/api/admin/referrals');
+  if (rf.ok){
+    $('#referralRows').innerHTML = rf.referrals.map(x => `<tr>
+      <td>${x.referrer_telegram_id}${x.referrer_username ? ' ('+esc(x.referrer_username)+')' : ''}</td>
+      <td>${x.referred_telegram_id}${x.referred_username ? ' ('+esc(x.referred_username)+')' : ''}</td>
+      <td>${x.credit}</td><td class="muted">${x.created_at}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">কোনো রেফারেল নেই।</td></tr>';
+  }
+  }
+  const c = await api('/api/admin/contents');
+  if (c.ok){
+    $('#contentRows').innerHTML = c.contents.map(x => `<tr>
+      <td>${x.thumbnail_url ? `<img class="thumb" src="${x.thumbnail_url}">` : '-'}</td>
+      <td><b>${esc(x.title)}</b>${x.is_featured ? ' <span class="badge gold">ফিচারড</span>' : ''}<br><span class="muted">${x.id} · ${esc(x.category)}</span></td>
+      <td>${esc(x.file_name)}<br><span class="muted">${fmtSize(x.file_size)}</span></td>
+      <td>${x.ad_count}টি</td>
+      <td>${x.is_published ? '<span class="badge">প্রকাশিত</span>' : '<span class="badge off">খসড়া</span>'}</td>
+      <td><div class="row">
+        <button class="ghost small" onclick="togglePub('${x.id}', ${!x.is_published})">${x.is_published ? 'অপ্রকাশ' : 'প্রকাশ'}</button>
+        <button class="ghost small" onclick="toggleFeat('${x.id}', ${!x.is_featured})">${x.is_featured ? 'ফিচারড সরান' : 'ফিচারড করুন'}</button>
+        <button class="danger small" onclick="delContent('${x.id}')">মুছুন</button>
+      </div></td></tr>`).join('') || '<tr><td colspan="6" class="muted">কোনো কনটেন্ট নেই — উপরে আপলোড করুন।</td></tr>';
+  }
+  const d = await api('/api/admin/deliveries');
+  if (d.ok){
+    $('#deliveryRows').innerHTML = d.deliveries.map(x => `<tr>
+      <td>${x.id}</td><td>${esc(x.title)}</td><td>${x.telegram_id}</td>
+      <td>${x.status==='success' ? '<span class="badge">সফল</span>' : x.status==='failed' ? '<span class="badge off">ব্যর্থ</span>' : '<span class="badge warn">'+x.status+'</span>'}</td>
+      <td>${x.attempts}</td><td class="muted">${esc(x.last_error||'')}</td>
+      <td>${x.status==='failed' ? `<button class="ghost small" onclick="retryDel('${x.id}')">আবার চেষ্টা</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">কোনো ডেলিভারি নেই।</td></tr>';
+  }
+  const l = await api('/api/admin/logs');
+  if (l.ok) $('#logBox').textContent = l.logs.map(x => `[${x.created_at}] [${x.level}] ${x.message}`).join('\n');
+}
+function esc(s){ return String(s??'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+async function togglePub(id, pub){ await api('/api/admin/contents/'+id, {method:'PATCH', body: JSON.stringify({is_published: pub})}); loadAll(); }
+async function toggleFeat(id, feat){ await api('/api/admin/contents/'+id, {method:'PATCH', body: JSON.stringify({is_featured: feat})}); loadAll(); }
+$('#saveSettingsBtn').onclick = async () => {
+  const v = parseInt($('#refCredit').value, 10) || 0;
+  const r = await api('/api/admin/settings', {method:'PATCH', body: JSON.stringify({referral_credit_per_referral: v})});
+  $('#settingsMsg').textContent = r.ok ? '✅ সংরক্ষিত হয়েছে — প্রতি রেফারে ' + v + ' ক্রেডিট' : '❌ ভুল: ' + (r.error || 'অজানা');
+};
+async function delContent(id){ if(!confirm('এই কনটেন্টটি মুছে ফেলবেন? ফাইলটাও ডিস্ক থেকে মুছে যাবে।')) return; await api('/api/admin/contents/'+id, {method:'DELETE'}); loadAll(); }
+async function retryDel(id){ await api('/api/admin/deliveries/'+id+'/retry', {method:'POST'}); loadAll(); }
+$('#uploadForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  $('#uploadMsg').textContent = 'আপলোড হচ্ছে...';
+  const r = await fetch('/api/admin/contents', {method:'POST', body: new FormData(e.target)});
+  const j = await r.json();
+  $('#uploadMsg').textContent = j.ok ? '✅ আপলোড হয়েছে: ' + j.content.id : '❌ ভুল: ' + (j.error || 'অজানা');
+  if (j.ok){ e.target.reset(); loadAll(); }
+});
+checkMe();
+</script>
+</body>
+</html>

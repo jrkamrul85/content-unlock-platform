@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>প্রিমিয়াম ভাইরাল ভিডিও — মিনি অ্যাপ</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  *{box-sizing:border-box}
+  :root{
+    --bg:#0a1620; --bg2:#0d1f2d; --card:#102a3a; --card2:#0e2434;
+    --border:rgba(0,229,192,.22); --border-soft:rgba(255,255,255,.08);
+    --text:#eaf6f5; --muted:#8fb0b8; --muted2:#6d8d99;
+    --grad:linear-gradient(135deg,#00e5c0,#00b3ff);
+    --grad-soft:linear-gradient(135deg,rgba(0,229,192,.18),rgba(0,179,255,.12));
+  }
+  body{margin:0;font-family:system-ui,-apple-system,"Noto Sans Bengali",sans-serif;background:var(--bg);color:var(--text);padding-bottom:86px}
+  a{color:#00e5c0}
+  .wrap{max-width:560px;margin:0 auto;padding:0 14px}
+
+  /* উপরের বার */
+  .topbar{display:flex;align-items:center;justify-content:space-between;padding:14px 2px 10px}
+  .topbar h1{font-size:21px;margin:0;font-weight:800;letter-spacing:.2px}
+  .credit-pill{display:flex;align-items:center;gap:6px;border:1px solid var(--border);border-radius:999px;padding:7px 13px;font-size:14px;font-weight:700;background:var(--bg2)}
+  .credit-pill .crown{color:#00e5c0;font-size:16px}
+
+  /* প্রিমিয়াম গেটওয়ে কার্ড */
+  .gateway{background:var(--grad-soft);border:1px solid var(--border);border-radius:22px;padding:20px 18px;margin:6px 0 16px;position:relative;overflow:hidden}
+  .gateway::after{content:"";position:absolute;inset:auto -30px -60px auto;width:170px;height:170px;border-radius:50%;background:radial-gradient(circle,rgba(0,229,192,.35),transparent 70%)}
+  .gateway .kick{font-size:12px;letter-spacing:3px;color:#00e5c0;font-weight:700;margin:0 0 8px}
+  .gateway h2{font-size:27px;line-height:1.25;margin:0 0 6px;font-weight:800}
+  .gateway h2 span{color:#00e5c0}
+  .gateway p{color:#c3dbe0;font-size:14px;margin:0 0 16px}
+  .gateway .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;position:relative;z-index:1}
+  .btn-grad{background:var(--grad);color:#04222b;border:0;border-radius:999px;padding:13px 20px;font-size:15px;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;gap:8px}
+  .btn-ghost{background:rgba(255,255,255,.06);color:var(--text);border:1px solid var(--border-soft);border-radius:999px;padding:12px 16px;font-size:14px;font-weight:700;cursor:pointer}
+  .btn-ghost b{color:#00e5c0}
+
+  /* সার্চ */
+  .search{width:100%;padding:14px 18px;border-radius:999px;border:1px solid var(--border-soft);background:#0e2231;color:var(--text);font-size:15px;outline:none;margin:2px 0 14px}
+  .search::placeholder{color:var(--muted2);text-align:center}
+  .search:focus{border-color:#00e5c0}
+
+  /* ক্যাটাগরি চিপ */
+  .chips{display:flex;gap:10px;overflow-x:auto;padding-bottom:12px;scrollbar-width:none}
+  .chips::-webkit-scrollbar{display:none}
+  .chip{flex:0 0 auto;border:1px solid var(--border-soft);background:#0e2231;color:var(--text);border-radius:999px;padding:10px 18px;font-size:15px;font-weight:700;cursor:pointer;display:flex;gap:8px;align-items:center}
+  .chip .n{font-size:12px;color:var(--muted);font-weight:700}
+  .chip.active{background:var(--grad);color:#04222b;border-color:transparent}
+  .chip.active .n{color:#04222b}
+
+  .section-label{font-size:13px;color:var(--muted);margin:6px 2px 12px;display:flex;gap:6px;align-items:center}
+  .notice{background:rgba(0,229,192,.1);border:1px solid var(--border);border-radius:12px;padding:10px 12px;font-size:13px;margin:0 0 12px;color:#c3dbe0}
+
+  /* কনটেন্ট কার্ড */
+  .card{background:var(--card);border:1px solid var(--border-soft);border-radius:22px;overflow:hidden;margin-bottom:18px}
+  .thumb{position:relative;aspect-ratio:16/9;background:linear-gradient(135deg,#123f4d,#0a2a4a 45%,#123a5e);display:flex;align-items:center;justify-content:center;overflow:hidden}
+  .thumb img{width:100%;height:100%;object-fit:cover;display:block}
+  .thumb .play{width:64px;height:64px;border-radius:50%;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.35);display:flex;align-items:center;justify-content:center;font-size:26px;color:#00e5c0}
+  .thumb .new{position:absolute;top:12px;left:12px;background:#ff3b4e;color:#fff;font-size:12px;font-weight:800;padding:5px 12px;border-radius:999px}
+  .thumb .new.featured{background:#f59e0b;color:#231600}
+  .thumb .views{position:absolute;bottom:12px;left:12px;background:rgba(0,0,0,.55);font-size:13px;padding:5px 11px;border-radius:999px;display:flex;gap:5px;align-items:center}
+  .thumb .fav{position:absolute;bottom:12px;right:12px;width:42px;height:42px;border-radius:50%;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.25);color:#fff;font-size:19px;display:flex;align-items:center;justify-content:center;cursor:pointer}
+  .card .body{padding:16px}
+  .card h3{font-size:18px;line-height:1.4;margin:0 0 12px;font-weight:800}
+  .badges{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+  .badge{border:1px solid var(--border-soft);background:rgba(255,255,255,.05);border-radius:999px;padding:7px 13px;font-size:13px;font-weight:700;color:#c3dbe0}
+  .badge.cyan{color:#00e5c0;border-color:rgba(0,229,192,.4);background:rgba(0,229,192,.08)}
+  .unlock-btn{width:100%;background:var(--grad);color:#04222b;border:0;border-radius:999px;padding:15px;font-size:17px;font-weight:800;cursor:pointer}
+  .unlock-btn:disabled{opacity:.6;cursor:default}
+  .link-btn{width:52px;flex:0 0 52px;height:52px;border-radius:50%;border:1px solid var(--border-soft);background:rgba(255,255,255,.05);color:#00e5c0;font-size:20px;cursor:pointer}
+  .card-actions{display:flex;gap:10px}
+  .muted{color:var(--muted);font-size:13px}
+  .hidden{display:none}
+
+  /* স্পন্সরড */
+  .sponsored{border:1px solid var(--border-soft);border-radius:22px;padding:14px;margin-bottom:18px;background:var(--card2)}
+  .sponsored .label{text-align:center;font-size:11px;letter-spacing:3px;color:var(--muted2);margin-bottom:10px}
+  .sponsored .box{min-height:90px;border-radius:14px;background:linear-gradient(135deg,rgba(0,229,192,.08),rgba(0,179,255,.06));display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:14px}
+
+  /* নিচের মেনু */
+  .bottomnav{position:fixed;left:0;right:0;bottom:0;z-index:10;background:rgba(13,31,45,.96);border-top:1px solid var(--border-soft);backdrop-filter:blur(8px)}
+  .bottomnav .inner{max-width:560px;margin:0 auto;display:flex;justify-content:space-around;padding:8px 6px calc(8px + env(safe-area-inset-bottom))}
+  .nav-item{background:none;border:0;color:var(--muted);font-size:12px;font-weight:700;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:3px;padding:4px 10px}
+  .nav-item .ic{font-size:22px;line-height:1}
+  .nav-item.active{color:#00e5c0}
+
+  /* মডাল */
+  .modal{position:fixed;inset:0;background:rgba(0,0,0,.65);display:flex;align-items:flex-end;justify-content:center;z-index:20}
+  .sheet{background:var(--bg2);border:1px solid var(--border-soft);border-bottom:0;border-radius:20px 20px 0 0;width:100%;max-width:560px;padding:18px;max-height:88vh;overflow:auto}
+  .sheet img{width:100%;max-height:220px;object-fit:cover;border-radius:14px}
+  .sheet h2{font-size:19px;margin:12px 0 6px}
+  .sheet p{color:#c3dbe0;font-size:14px;line-height:1.6}
+  .btn-full{width:100%;background:var(--grad);color:#04222b;border:0;border-radius:999px;padding:14px;font-size:16px;font-weight:800;cursor:pointer}
+  .btn-full:disabled{opacity:.6}
+  .btn-secondary{width:100%;background:rgba(255,255,255,.07);color:var(--text);border:1px solid var(--border-soft);border-radius:999px;padding:13px;font-size:15px;font-weight:700;cursor:pointer;margin-top:8px}
+  .toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:#102a3a;border:1px solid var(--border);color:var(--text);padding:10px 16px;border-radius:999px;font-size:14px;z-index:30;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <h1>প্রিমিয়াম ভাইরাল ভিডিও</h1>
+    <div class="credit-pill"><span class="crown">♛</span><span id="creditCount">০</span></div>
+  </div>
+
+  <div class="gateway">
+    <p class="kick">প্রিমিয়াম গেটওয়ে</p>
+    <h2>রেফার করুন, <span>ক্রেডিট জিতুন</span></h2>
+    <p>প্রতি রেফারে ১ ক্রেডিট — বন্ধুকে ইনভাইট করুন।</p>
+    <div class="row">
+      <button class="btn-grad" id="inviteBtn">🎁 ইনভাইট লিংক কপি</button>
+      <button class="btn-ghost" id="totalBtn">মোট কনটেন্ট <b id="totalCount">০</b></button>
+    </div>
+  </div>
+
+  <input id="q" class="search" type="search" placeholder="পছন্দের ভিডিওটি খুঁজুন...">
+  <div id="testNotice" class="notice hidden">টেস্ট মোড: টেলিগ্রামের বাইরে খোলা হয়েছে — বিজ্ঞাপন ছাড়া সরাসরি আনলক হবে।</div>
+
+  <div class="chips" id="chips"></div>
+  <div class="section-label" id="sectionLabel">🕐 Recent</div>
+
+  <div id="list"></div>
+  <div id="mine" class="hidden"></div>
+  <p id="empty" class="muted hidden">কোনো কনটেন্ট পাওয়া যায়নি।</p>
+</div>
+
+<nav class="bottomnav"><div class="inner">
+  <button class="nav-item active" data-nav="home"><span class="ic">⌂</span>হোম</button>
+  <button class="nav-item" data-nav="fav"><span class="ic">♡</span>পছন্দ</button>
+  <button class="nav-item" data-nav="profile"><span class="ic">◯</span>প্রোফাইল</button>
+  <button class="nav-item" data-nav="guide"><span class="ic">▤</span>গাইড</button>
+  <button class="nav-item" data-nav="link"><span class="ic">🔗</span>লিংক</button>
+</div></nav>
+
+<div id="modal" class="modal hidden"><div class="sheet" id="sheet"></div></div>
+<div id="toast" class="toast hidden"></div>
+
+<script>
+const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+if (tg){ tg.ready(); tg.expand(); }
+const initData = tg ? tg.initData : '';
+const tgUser = tg && tg.initDataUnsafe && tg.initDataUnsafe.user ? tg.initDataUnsafe.user : null;
+let testId = localStorage.getItem('test_telegram_id');
+if (!tgUser && !testId){ testId = '123456789'; localStorage.setItem('test_telegram_id', testId); }
+if (!tgUser) document.getElementById('testNotice').classList.remove('hidden');
+const myId = tgUser ? tgUser.id : parseInt(testId, 10);
+
+function fmtSize(n){ if(!n) return '-'; const u=['B','KB','MB','GB']; let i=0; while(n>=1024&&i<u.length-1){n/=1024;i++} return n.toFixed(1)+' '+u[i]; }
+function esc(s){ return String(s??'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function bn(n){ return String(n).replace(/\d/g, d => '০১২৩৪৫৬৭৮৯'[d]); }
+function pseudoViews(id){ let h=0; for (const ch of String(id)) h=(h*31+ch.charCodeAt(0))%997; return 5+(h%480); }
+function showToast(msg){ const t=document.getElementById('toast'); t.textContent=msg; t.classList.remove('hidden'); setTimeout(()=>t.classList.add('hidden'), 2500); }
+function inviteLink(){ return referralLink || (location.origin + '/miniapp?ref=' + myId); }
+async function copyText(txt, okMsg){
+  try { await navigator.clipboard.writeText(txt); showToast(okMsg); }
+  catch(e){ const ta=document.createElement('textarea'); ta.value=txt; document.body.appendChild(ta); ta.select(); try{document.execCommand('copy'); showToast(okMsg);}catch(_){ showToast('কপি হয়নি — লিংক: '+txt);} ta.remove(); }
+}
+
+let allContents = [];
+let activeCat = '';
+let allCategories = [];
+let catCounts = {};
+let myCredit = 0;
+let myReferrals = 0;
+let referralLink = '';
+
+// ---------- Monetag বিজ্ঞাপন ----------
+// SDK শুধু সার্ভার কনফিগে zone id থাকলেই লোড হয়। পুরস্কার কখনো ফ্রন্টএন্ডের
+// কথায় দেওয়া হয় না — সার্ভার শুধু Monetag পোস্টব্যাক (/api/ads/callback) গোনে।
+let adsConfig = { enabled: false, zone_id: '' };
+async function loadAdsConfig(){
+  try { const r = await fetch('/api/ads/config'); const j = await r.json(); if (j.ok) adsConfig = j; } catch(e){}
+}
+function monetagShowFn(){ return adsConfig.zone_id && window['show_' + adsConfig.zone_id] ? window['show_' + adsConfig.zone_id] : null; }
+function loadMonetagSdk(){
+  return new Promise((resolve) => {
+    if (!adsConfig.enabled || !adsConfig.zone_id) return resolve(false);
+    if (monetagShowFn()) return resolve(true);
+    const s = document.createElement('script');
+    s.src = '//libtl.com/sdk.js';
+    s.dataset.zone = adsConfig.zone_id;
+    s.dataset.sdk = 'show_' + adsConfig.zone_id;
+    s.onload = () => resolve(true);
+    s.onerror = () => resolve(false);
+    document.head.appendChild(s);
+  });
+}
+// সার্ভারে যাচাই করা বিজ্ঞাপন সংখ্যা পোল করা (পোস্টব্যাক আসতে কয়েক সেকেন্ড লাগে)
+// ফেরত: { viewed, ready }
+async function waitForAdsVerified(contentId, timeoutMs){
+  const t0 = Date.now();
+  let last = { viewed: 0, ready: false };
+  while (Date.now() - t0 < timeoutMs){
+    try {
+      const r = await fetch('/api/ads/status?telegram_id=' + myId + '&content_id=' + encodeURIComponent(contentId));
+      const j = await r.json();
+      if (j.ok){ last = { viewed: j.viewed, ready: j.ready }; if (j.ready) return last; }
+    } catch(e){}
+    await new Promise(r => setTimeout(r, 1500));
+  }
+  return last;
+}
+
+function renderChips(){
+  const weekAgo = Date.now() - 7*24*60*60*1000;
+  const newCount = allContents.filter(c => c.created_at && new Date(c.created_at.replace(' ', 'T') + 'Z').getTime() > weekAgo).length;
+  const chips = [
+    {label:'All', value:'', n: allContents.length},
+    {label:'Bangladesh', value:'Bangladesh', n: catCounts.Bangladesh ?? allContents.filter(c => c.category === 'Bangladesh').length},
+    {label:'Trending', value:'Trending', n: catCounts.Trending ?? allContents.filter(c => c.category === 'Trending').length},
+    {label:'New', value:'New', n: newCount},
+    {label:'Recent', value:'Recent', n: allContents.length},
+  ];
+  allCategories.forEach(c => { if(!chips.some(x => x.value === c)) chips.push({label:c, value:c, n: catCounts[c] ?? allContents.filter(x => x.category === c).length}); });
+  document.getElementById('chips').innerHTML = chips.map(ch =>
+    `<button class="chip${activeCat===ch.value?' active':''}" data-cat="${esc(ch.value)}">${esc(ch.label)} <span class="n">${bn(ch.n)}</span></button>`).join('');
+  document.querySelectorAll('.chip').forEach(el => el.onclick = () => { activeCat = el.dataset.cat; renderChips(); loadContents(); });
+}
+
+function sponsoredHtml(){
+  return `<div class="sponsored"><div class="label">SPONSORED</div><div class="box">স্পন্সরড জায়গা — বিজ্ঞাপন পরে যুক্ত হবে</div></div>`;
+}
+function cardHtml(c, isDemo){
+  const views = pseudoViews(c.id);
+  const adCount = c.ad_count || 3;
+  const badge = c.is_featured ? '<span class="new featured">FEATURED</span>' : '<span class="new">NEW</span>';
+  return `<article class="card">
+    <div class="thumb" onclick="${isDemo ? '' : `openDetail('${c.id}')`}">
+      ${c.thumbnail_url ? `<img src="${esc(c.thumbnail_url)}" alt="">` : '<div class="play">▶</div>'}
+      ${badge}
+      <span class="views">👁 ${bn(views)}</span>
+      <span class="fav" onclick="event.stopPropagation(); showToast('পছন্দে যোগ হয়েছে ❤')">♡</span>
+    </div>
+    <div class="body">
+      <h3>${esc(c.title)}</h3>
+      <div class="badges"><span class="badge">🔒 লকড</span><span class="badge cyan">${bn(adCount)}টি বিজ্ঞাপন দেখুন</span><span class="badge">${esc(c.category||'')} · ${fmtSize(c.file_size)}</span></div>
+      <div class="card-actions">
+        <button class="unlock-btn" onclick="${isDemo ? `showToast('ডেমো কার্ড — আসল কনটেন্ট আপলোড করলে এখানে দেখা যাবে')` : `openDetail('${c.id}')`}">আনলক করুন</button>
+        <button class="link-btn" title="লিংক কপি" onclick="copyText(location.origin + '/miniapp?content=${encodeURIComponent(c.id)}','লিংক কপি হয়েছে')">🔗</button>
+      </div>
+    </div>
+  </article>`;
+}
+
+const DEMO = [
+  {id:'demo-1', title:'ভাইরাল ভিডিও ১', category:'Bangladesh', file_size: 42*1024*1024, ad_count: 3},
+  {id:'demo-2', title:'ভাইরাল ভিডিও ২', category:'Bangladesh', file_size: 38*1024*1024, ad_count: 3},
+  {id:'demo-3', title:'ভাইরাল ভিডিও ৩', category:'Trending', file_size: 55*1024*1024, ad_count: 3},
+];
+
+async function loadCats(){
+  try {
+    const r = await fetch('/api/categories'); const j = await r.json();
+    if (j.ok){ allCategories = j.categories || []; catCounts = j.counts || {}; }
+  } catch(e){ allCategories = []; catCounts = {}; }
+  renderChips();
+}
+// ক্রেডিট ও ইনভাইট লিংক
+async function loadCredits(){
+  try {
+    const r = await fetch('/api/my-credits?telegram_id=' + myId); const j = await r.json();
+    if (j.ok){ myCredit = j.credit; myReferrals = j.referrals; document.getElementById('creditCount').textContent = bn(j.credit); }
+  } catch(e){}
+  try {
+    const r = await fetch('/api/referral-link?telegram_id=' + myId); const j = await r.json();
+    if (j.ok) referralLink = j.bot_link || j.miniapp_link || '';
+  } catch(e){}
+}
+// রেফারেল লিংক দিয়ে এলে নথিভুক্ত করা (?ref=<telegram_id> বা ?start=ref_<id>)
+async function registerReferral(){
+  const params = new URLSearchParams(location.search);
+  let ref = params.get('ref') || '';
+  const start = params.get('start') || '';
+  if (start.startsWith('ref_')) ref = start.slice(4);
+  if (!ref || parseInt(ref, 10) === myId) return;
+  try {
+    await fetch('/api/referral/register', {method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ referrer_id: parseInt(ref, 10), telegram_id: myId, initData })});
+  } catch(e){}
+}
+async function loadContents(){
+  const q = document.getElementById('q').value.trim();
+  const serverCat = (activeCat === 'New' || activeCat === 'Recent') ? '' : activeCat;
+  const params = new URLSearchParams(); if(q) params.set('q', q); if(serverCat) params.set('category', serverCat);
+  let j = {ok:false, contents:[]};
+  try { const r = await fetch('/api/contents?' + params.toString()); j = await r.json(); } catch(e){}
+  allContents = j.ok ? j.contents : [];
+  if (activeCat === 'New'){
+    const weekAgo = Date.now() - 7*24*60*60*1000;
+    allContents = allContents.filter(c => c.created_at && new Date(c.created_at.replace(' ', 'T') + 'Z').getTime() > weekAgo);
+  }
+  document.getElementById('totalCount').textContent = bn(allContents.length);
+  renderChips();
+  const list = document.getElementById('list');
+  const empty = document.getElementById('empty');
+  if (!allContents.length){
+    empty.classList.add('hidden');
+    const demos = DEMO.filter(d => !q || d.title.includes(q)).filter(d => !activeCat || d.category === activeCat || activeCat === 'Recent' || activeCat === 'New');
+    list.innerHTML = demos.length ? demos.map(d => cardHtml(d, true) + sponsoredHtml()).join('') : '';
+    if (!demos.length) empty.classList.remove('hidden');
+    return;
+  }
+  empty.classList.add('hidden');
+  list.innerHTML = allContents.map(c => cardHtml(c, false) + sponsoredHtml()).join('');
+}
+
+async function openDetail(id){
+  const r = await fetch('/api/contents/' + id); const j = await r.json();
+  if (!j.ok) return;
+  const c = j.content;
+  document.getElementById('sheet').innerHTML = `
+    ${c.thumbnail_url ? `<img src="${esc(c.thumbnail_url)}">` : '<div class="thumb" style="border-radius:14px"><div class="play">▶</div></div>'}
+    <h2>${esc(c.title)}</h2>
+    <p class="muted">${esc(c.category)} · ${esc(c.file_name)} · ${fmtSize(c.file_size)}</p>
+    <p>${esc(c.description||'')}</p>
+    <p><span class="badge cyan">🔒 আনলক করতে ${bn(c.ad_count)}টি বিজ্ঞাপন</span></p>
+    <p class="muted">${adsConfig.enabled ? 'প্রতিটি বিজ্ঞাপন দেখা শেষ হলে সার্ভার যাচাই করে আনলক করবে — আনলক হলে আলাদা ডেলিভারি বট ফাইল পাঠিয়ে দেবে।' : 'বিজ্ঞাপন এখনো যুক্ত হয়নি — টেস্ট মোডে সরাসরি আনলক হবে, আনলক হলে আলাদা ডেলিভারি বট ফাইল পাঠিয়ে দেবে।'}</p>
+    <button class="btn-full" id="unlockBtn">আনলক করুন</button>
+    <button class="btn-secondary" id="closeBtn">বন্ধ করুন</button>
+    <p id="unlockMsg" class="muted"></p>`;
+  document.getElementById('modal').classList.remove('hidden');
+  document.getElementById('closeBtn').onclick = () => document.getElementById('modal').classList.add('hidden');
+  document.getElementById('unlockBtn').onclick = async () => {
+    const btn = document.getElementById('unlockBtn');
+    const msg = document.getElementById('unlockMsg');
+    btn.disabled = true;
+    const doUnlock = async () => {
+      btn.textContent = 'আনলক হচ্ছে...';
+      const body = { content_id: id, initData };
+      if (!tgUser) body.telegram_id = parseInt(testId, 10);
+      const rr = await fetch('/api/unlock', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+      const jj = await rr.json();
+      msg.textContent = jj.ok
+        ? `✅ আনলক হয়েছে! ডেলিভারি ${jj.delivery.status} — ডেলিভারি বট শীঘ্রই ফাইল পাঠাবে।`
+        : `❌ ভুল: ${jj.error || 'অজানা'} ${jj.reason ? '('+jj.reason+')' : ''}${jj.viewed !== undefined ? ' — যাচাই করা বিজ্ঞাপন: ' + jj.viewed + '/' + jj.required : ''}`;
+      if (jj.ok) btn.textContent = 'আনলক হয়েছে ✅'; else { btn.disabled = false; btn.textContent = 'আনলক করুন'; }
+    };
+    // বিজ্ঞাপন মোড: প্রতিটি বিজ্ঞাপন দেখানো + সার্ভার যাচাইয়ের অপেক্ষা
+    if (adsConfig.enabled && adsConfig.zone_id){
+      const ok = await loadMonetagSdk();
+      if (!ok){ msg.textContent = '❌ বিজ্ঞাপন লোড হয়নি — ইন্টারনেট দেখে আবার চেষ্টা করুন।'; btn.disabled = false; return; }
+      const showFn = monetagShowFn();
+      for (let i = 1; i <= c.ad_count; i++){
+        const ymid = `${myId}_${id}_${i}_${Date.now()}${Math.floor(Math.random()*1000)}`;
+        btn.textContent = `বিজ্ঞাপন ${bn(i)}/${bn(c.ad_count)} চলছে...`;
+        msg.textContent = `বিজ্ঞাপন ${i}/${c.ad_count} — দেখা শেষ হলে সার্ভার যাচাই করবে।`;
+        try { await showFn({ ymid, requestVar: 'unlock' }); }
+        catch(e){ msg.textContent = '❌ বিজ্ঞাপন দেখানো যায়নি — আবার চেষ্টা করুন।'; btn.disabled = false; btn.textContent = 'আনলক করুন'; return; }
+        btn.textContent = 'যাচাই হচ্ছে...';
+        const st = await waitForAdsVerified(id, 25000);
+        if (!st.ready){
+          msg.textContent = `⏳ বিজ্ঞাপন ${i} দেখা হয়েছে, কিন্তু সার্ভার যাচাই এখনো আসেনি (যাচাই: ${st.viewed}/${c.ad_count}) — একটু পরে আবার চেষ্টা করুন।`;
+          btn.disabled = false; btn.textContent = 'আনলক করুন'; return;
+        }
+        msg.textContent = `✅ বিজ্ঞাপন ${i}/${c.ad_count} যাচাই হয়েছে।`;
+      }
+      await doUnlock();
+    } else {
+      await doUnlock();
+    }
+  };
+}
+async function loadMine(){
+  const r = await fetch('/api/my-unlocks?telegram_id=' + myId); const j = await r.json();
+  const box = document.getElementById('mine');
+  if (!j.ok || !j.unlocks.length){ box.innerHTML = '<p class="muted">এখনো কিছু আনলক করেননি।</p>'; return; }
+  box.innerHTML = j.unlocks.map(u => `<div class="card"><div class="body">
+    <h3>${esc(u.title)}</h3><p class="muted">আনলক: ${u.unlocked_at || '-'} · ডেলিভারি: ${esc(u.delivery_status || 'pending')}</p></div></div>`).join('');
+}
+function setNav(name){
+  document.querySelectorAll('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.nav === name));
+  const list = document.getElementById('list'), mine = document.getElementById('mine');
+  document.getElementById('sectionLabel').textContent = name === 'fav' ? '♡ পছন্দ — আমার আনলক' : '🕐 Recent';
+  if (name === 'fav'){ list.classList.add('hidden'); mine.classList.remove('hidden'); loadMine(); }
+  else { mine.classList.add('hidden'); list.classList.remove('hidden'); }
+}
+document.getElementById('q').addEventListener('input', loadContents);
+document.getElementById('inviteBtn').onclick = () => copyText(inviteLink(), 'ইনভাইট লিংক কপি হয়েছে 🎁');
+document.getElementById('totalBtn').onclick = () => { setNav('home'); document.getElementById('list').scrollIntoView(); };
+document.querySelectorAll('.nav-item').forEach(b => b.onclick = () => {
+  const n = b.dataset.nav;
+  if (n === 'profile'){
+    setNav('profile');
+    document.getElementById('sheet').innerHTML = `<h2>প্রোফাইল</h2>
+      <p>টেলিগ্রাম আইডি: ${esc(myId)}</p>
+      <p>নাম: ${esc(tgUser ? (tgUser.first_name || '') : 'টেস্ট ইউজার')}</p>
+      <p>ক্রেডিট: ${bn(myCredit)} · রেফারেল: ${bn(myReferrals)} জন · আনলক করা কনটেন্ট পছন্দ ট্যাবে দেখা যাবে।</p>
+      <p class="muted">ইনভাইট লিংক: ${esc(inviteLink())}</p>
+      <button class="btn-secondary" onclick="document.getElementById('modal').classList.add('hidden')">বন্ধ করুন</button>`;
+    document.getElementById('modal').classList.remove('hidden');
+  } else if (n === 'guide'){
+    setNav('guide');
+    document.getElementById('sheet').innerHTML = `<h2>গাইড — ভিডিও দেখার নিয়ম</h2>
+      <p>১. পছন্দের ভিডিওটি খুঁজে বের করুন।<br>২. "আনলক করুন" বোতামে চাপ দিন।<br>৩. নির্ধারিত বিজ্ঞাপনগুলো দেখুন।<br>৪. আনলক হলে ডেলিভারি বট ফাইলটি পাঠিয়ে দেবে।</p>
+      <button class="btn-secondary" onclick="document.getElementById('modal').classList.add('hidden')">বন্ধ করুন</button>`;
+    document.getElementById('modal').classList.remove('hidden');
+  } else if (n === 'link'){
+    copyText(inviteLink(), 'ইনভাইট লিংক কপি হয়েছে 🎁');
+  } else setNav(n);
+});
+document.getElementById('modal').addEventListener('click', (e) => { if (e.target.id === 'modal') e.target.classList.add('hidden'); });
+loadCats(); loadContents(); loadCredits(); registerReferral(); loadAdsConfig();
+</script>
+</body>
+</html>

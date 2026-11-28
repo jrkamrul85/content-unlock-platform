@@ -1,0 +1,11 @@
+.env
+node_modules/
+data/*.db
+data/*.db-journal
+data/*.db-shm
+data/*.db-wal
+uploads/files/*
+uploads/thumbnails/*
+!uploads/files/.gitkeep
+!uploads/thumbnails/.gitkeep
+*.log
