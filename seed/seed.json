@@ -1,5 +1,6 @@
 [
   {
+    "id": "CNT-SEED-01",
     "title": "সূর্যাস্ত আর কমলা ফুল",
     "description": "ডেমো টেস্টিং — সূর্যাস্ত ও কমলা ফুলের ছোট ক্লিপ",
     "category": "general",
@@ -15,6 +16,7 @@
     "stored_thumbnail": "1795898883313-29396579.jpg.b64"
   },
   {
+    "id": "CNT-SEED-02",
     "title": "সন্ধ্যার নীল আকাশে পাখি",
     "description": "ডেমো টেস্টিং — সন্ধ্যার আকাশে পাখির ছোট ক্লিপ",
     "category": "general",
@@ -30,6 +32,7 @@
     "stored_thumbnail": "1795898883428-466618772.jpg.b64"
   },
   {
+    "id": "CNT-SEED-03",
     "title": "রাতের আকাশে পূর্ণ চাঁদ",
     "description": "ডেমো টেস্টিং — রাতের পূর্ণ চাঁদের ছোট ক্লিপ",
     "category": "general",
@@ -45,6 +48,7 @@
     "stored_thumbnail": "1795898883598-370973925.jpg.b64"
   },
   {
+    "id": "CNT-SEED-04",
     "title": "তারে বসা দুটি পাখি",
     "description": "ডেমো টেস্টিং — তারে বসা দুটি পাখির ছোট ক্লিপ",
     "category": "general",
@@ -60,6 +64,7 @@
     "stored_thumbnail": "1795898902805-425205966.jpg.b64"
   },
   {
+    "id": "CNT-SEED-05",
     "title": "বৃষ্টির রাতে ভেজা রাস্তা",
     "description": "ডেমো টেস্টিং — বৃষ্টির রাতে ভেজা রাস্তার ছোট ক্লিপ",
     "category": "general",
@@ -79,6 +84,7 @@
     "stored_thumbnail": "1795898941627-708521542.jpg.b64"
   },
   {
+    "id": "CNT-SEED-06",
     "title": "চাঁদনী রাতে নীল আকাশ",
     "description": "",
     "category": "general",
@@ -94,6 +100,7 @@
     "stored_thumbnail": "1795899202810-678671103.jpg.b64"
   },
   {
+    "id": "CNT-SEED-07",
     "title": "বাংলা লেখায় রাতের আকাশ",
     "description": "",
     "category": "general",
@@ -109,6 +116,7 @@
     "stored_thumbnail": "1795899204283-59810435.jpg.b64"
   },
   {
+    "id": "CNT-SEED-08",
     "title": "অর্ধচাঁদ ওঠা নীল রাত",
     "description": "",
     "category": "general",
@@ -124,6 +132,7 @@
     "stored_thumbnail": "1795899205683-597658460.jpg.b64"
   },
   {
+    "id": "CNT-SEED-09",
     "title": "বৃষ্টিভেজা ভিড়ের রাত",
     "description": "",
     "category": "general",
@@ -139,6 +148,7 @@
     "stored_thumbnail": "1795899206512-727398482.jpg.b64"
   },
   {
+    "id": "CNT-SEED-10",
     "title": "তবুও যদি — চাঁদনী রাত",
     "description": "",
     "category": "general",
@@ -154,6 +164,7 @@
     "stored_thumbnail": "1795899207188-520323636.jpg.b64"
   },
   {
+    "id": "CNT-SEED-11",
     "title": "চাঁদের আলোয় ফুল",
     "description": "",
     "category": "general",
@@ -169,6 +180,7 @@
     "stored_thumbnail": "1795899208020-125000944.jpg.b64"
   },
   {
+    "id": "CNT-SEED-12",
     "title": "সূর্যাস্তে তারে বসা পাখি",
     "description": "",
     "category": "general",

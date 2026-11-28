@@ -9,6 +9,11 @@
  *
  * - টাইটেল দিয়ে ডিডুপ: আগে থেকে থাকা কনটেন্ট আবার বানানো হয় না, তাই
  *   আংশিক ডিপ্লয়েও পরের ডিপ্লয় বাকিগুলো টপ-আপ করে দেয়।
+ * - আইডি স্থায়ী (deterministic): seed.json-এর প্রতিটা এন্ট্রির ফিক্সড `id`
+ *   (CNT-SEED-01 … CNT-SEED-12) ব্যবহার করা হয় — র‍্যান্ডম genId নয়।
+ *   আগে র‍্যান্ডম আইডি প্রত্যেক রিডিপ্লয়ে বদলে যেত বলে মিনি অ্যাপের ক্যাশে
+ *   থাকা পুরনো আইডি দিয়ে আনলক করলে `content_not_found` আসত। এখন আইডি
+ *   আর কখনো বদলাবে না; `id` না থাকলে শুধু ফলব্যাক হিসেবে genId ব্যবহৃত হয়।
  * - seed ফাইল দুইভাবে থাকতে পারে: সরাসরি .mp4/.jpg (raw কপি) অথবা
  *   .b64 (base64 টেক্সট — গিটহাবের snapshot-push বাইনারি নেয় না বলে)।
  *   .b64 হলে ডিকোড করে আসল বাইনারি লেখা হয়। একটা বড় ফাইল একাধিক
@@ -53,8 +58,11 @@ function seedContents({ seedDir, filesDir, thumbsDir }) {
 
   for (const e of entries) {
     if (!e || !e.title || !e.file) { result.skipped++; continue; }
-    // একই টাইটেল থাকলে আর বানাবে না — ডাবল হবে না
-    const exists = db.prepare('SELECT id FROM contents WHERE title=?').get(e.title);
+    // স্থায়ী আইডি: seed.json-এর ফিক্সড id (CNT-SEED-NN); না থাকলে ফলব্যাক genId
+    const seedId = typeof e.id === 'string' && /^CNT-SEED-\d{2}$/.test(e.id) ? e.id : null;
+    const id = seedId || genId('CNT');
+    // একই আইডি বা একই টাইটেল থাকলে আর বানাবে না — ডাবল হবে না
+    const exists = db.prepare('SELECT id FROM contents WHERE id=? OR title=?').get(id, e.title);
     if (exists) { result.skipped++; continue; }
 
     const storedFile = e.stored_file || e.file;
@@ -83,7 +91,6 @@ function seedContents({ seedDir, filesDir, thumbsDir }) {
       }
     }
 
-    const id = genId('CNT');
     const size = fs.statSync(destFile).size;
     db.prepare(`INSERT INTO contents
       (id, title, description, category, thumbnail_path, file_path, file_name, file_size, file_type, ad_count, is_published, is_featured)
