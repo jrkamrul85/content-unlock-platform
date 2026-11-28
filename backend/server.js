@@ -18,6 +18,7 @@ const path = require('path');
 const { db, log, genId, getSetting, setSetting, getReferralCredit, recordReferral } = require('./db');
 const { verifyInitData } = require('../lib/telegram-auth');
 const { verifyAdCompletion, recordMonetagPostback, countVerifiedAds, adsEnabled } = require('./ads/verify');
+const { seedContents } = require('./seed');
 
 const app = express();
 const PORT = parseInt(process.env.PORT || '3000', 10);
@@ -29,6 +30,19 @@ fs.mkdirSync(FILES_DIR, { recursive: true });
 fs.mkdirSync(THUMBS_DIR, { recursive: true });
 
 const MAX_FILE_SIZE = 2 * 1024 * 1024 * 1024; // 2GB — সব ফাইল টাইপ সাপোর্ট
+
+// স্টার্টআপ সিড: Render ফ্রি প্ল্যানে রিডিপ্লয়ে DB মুছে যায় — seed/-এর বেস
+// ১২টা ভিডিও না থাকলে এখান থেকে ফিরিয়ে আনা হয় (ডাবল হয় না)।
+try {
+  const seedResult = seedContents({
+    seedDir: path.join(__dirname, '..', 'seed'),
+    filesDir: FILES_DIR,
+    thumbsDir: THUMBS_DIR,
+  });
+  if (seedResult.seeded > 0) console.log(`[seed] ${seedResult.seeded}টি বেস কনটেন্ট ফিরিয়ে আনা হয়েছে।`);
+} catch (e) {
+  console.error('[seed] ব্যর্থ, সার্ভার তবু চলবে:', e.message);
+}
 
 if (ADMIN_PASSWORD === 'changeme123') {
   console.warn('[সতর্কতা] ADMIN_PASSWORD এখনো ডিফল্ট (changeme123) — .env-এ বদলে নিন।');
