@@ -17,21 +17,27 @@
     --ghost-bg:rgba(255,255,255,.07); --row-border:rgba(255,255,255,.08); --accent:#00b3ff; --accent-hover:#00e5c0;
   }
   body{margin:0;font-family:system-ui,-apple-system,"Noto Sans Bengali",sans-serif;background:var(--bg);color:var(--text)}
-  header{background:var(--surface);border-bottom:1px solid var(--border);padding:14px 18px;display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:5}
+  header{background:var(--surface);border-bottom:1px solid var(--border);border-top:3px solid var(--accent);padding:14px 18px;display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:5}
   header h1{font-size:18px;margin:0}
   main{max-width:980px;margin:0 auto;padding:16px}
-  .card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px;margin-bottom:16px}
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px;margin-bottom:16px;transition:box-shadow .15s ease}
+  .card:hover{box-shadow:0 2px 12px rgba(0,0,0,.06)}
   .card h2{font-size:16px;margin:0 0 12px}
   .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
-  .stat{background:var(--stat-bg);border-radius:10px;padding:12px;text-align:center}
+  .stat{background:var(--stat-bg);border-radius:10px;padding:12px;text-align:center;transition:transform .15s ease,box-shadow .15s ease}
+  .stat:hover{transform:translateY(-2px);box-shadow:0 4px 14px rgba(0,0,0,.12)}
   .stat b{font-size:22px;display:block}
   .stat span{font-size:12px;color:var(--muted2)}
   label{display:block;font-size:13px;margin:10px 0 4px;color:var(--text)}
   input,select,textarea{width:100%;padding:10px;border:1px solid var(--input-border);border-radius:8px;font-size:14px;background:var(--input-bg);color:var(--text)}
   input[type="checkbox"]{width:auto}
   textarea{min-height:70px;resize:vertical}
-  button{background:var(--accent);color:#fff;border:0;border-radius:8px;padding:10px 16px;font-size:14px;cursor:pointer}
+  button{background:var(--accent);color:#fff;border:0;border-radius:8px;padding:10px 16px;font-size:14px;cursor:pointer;transition:background .15s ease,transform .1s ease}
   button:hover{background:var(--accent-hover)}
+  button:active{transform:scale(.97)}
+  input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(37,99,235,.15)}
+  tbody tr{transition:background .12s ease}
+  tbody tr:hover td{background:var(--ghost-bg)}
   button.ghost{background:var(--ghost-bg);color:var(--text)}
   button.danger{background:#dc2626}
   button.small{padding:6px 10px;font-size:12px}
@@ -110,11 +116,46 @@
       </table></div>
     </div>
 
+    <div class="card hidden" id="editCard">
+      <h2>✏️ কনটেন্ট এডিট</h2>
+      <input type="hidden" id="editId">
+      <label>শিরোনাম</label>
+      <input type="text" id="editTitle">
+      <label>বিবরণ</label>
+      <textarea id="editDesc"></textarea>
+      <div class="row">
+        <div style="flex:1;min-width:140px"><label>ক্যাটাগরি</label><input type="text" id="editCat"></div>
+        <div style="width:140px"><label>আনলক বিজ্ঞাপন সংখ্যা</label><input type="number" id="editAds" min="0"></div>
+      </div>
+      <div style="height:12px"></div>
+      <div class="row"><button id="saveEditBtn">সংরক্ষণ করুন</button><button class="ghost" id="cancelEditBtn">বাতিল</button><span id="editMsg" class="muted"></span></div>
+    </div>
+
     <div class="card">
       <h2>কনটেন্ট তালিকা</h2>
+      <div class="row" style="margin-bottom:10px">
+        <input id="contentSearch" type="search" placeholder="শিরোনাম / আইডি খুঁজুন..." style="flex:1;min-width:180px">
+        <select id="contentCatFilter" style="width:170px;flex:0 0 auto"><option value="">সব ক্যাটাগরি</option></select>
+      </div>
       <div style="overflow-x:auto"><table>
         <thead><tr><th>থাম্ব</th><th>শিরোনাম / আইডি</th><th>ফাইল</th><th>বিজ্ঞাপন</th><th>অবস্থা</th><th>কাজ</th></tr></thead>
         <tbody id="contentRows"></tbody>
+      </table></div>
+    </div>
+
+    <div class="card">
+      <h2>👥 ইউজার তালিকা</h2>
+      <div style="overflow-x:auto"><table>
+        <thead><tr><th>টেলিগ্রাম আইডি</th><th>নাম</th><th>ক্রেডিট</th><th>আনলক</th><th>প্রথম দেখা</th></tr></thead>
+        <tbody id="userRows"></tbody>
+      </table></div>
+    </div>
+
+    <div class="card">
+      <h2>🔓 আনলক ইতিহাস</h2>
+      <div style="overflow-x:auto"><table>
+        <thead><tr><th>ইউজার</th><th>ফাইল</th><th>আনলক সময়</th><th>ডেলিভারি</th></tr></thead>
+        <tbody id="unlockRows"></tbody>
       </table></div>
     </div>
 
@@ -136,6 +177,49 @@
 </main>
 <script>
 const $ = s => document.querySelector(s);
+let adminContents = [];
+function renderContentRows(){
+  const q = ($('#contentSearch').value || '').trim().toLowerCase();
+  const cat = $('#contentCatFilter').value || '';
+  const rows = adminContents.filter(x =>
+    (!q || x.title.toLowerCase().includes(q) || x.id.toLowerCase().includes(q)) &&
+    (!cat || x.category === cat));
+  $('#contentRows').innerHTML = rows.map(x => `<tr>
+      <td>${x.thumbnail_url ? `<img class="thumb" src="${x.thumbnail_url}">` : '-'}</td>
+      <td><b>${esc(x.title)}</b>${x.is_featured ? ' <span class="badge gold">ফিচারড</span>' : ''}<br><span class="muted">${x.id} · ${esc(x.category)}</span></td>
+      <td>${esc(x.file_name)}<br><span class="muted">${fmtSize(x.file_size)}</span></td>
+      <td>${x.ad_count}টি</td>
+      <td>${x.is_published ? '<span class="badge">প্রকাশিত</span>' : '<span class="badge off">খসড়া</span>'}</td>
+      <td><div class="row">
+        <button class="ghost small" onclick="openEdit('${x.id}')">এডিট</button>
+        <button class="ghost small" onclick="togglePub('${x.id}', ${!x.is_published})">${x.is_published ? 'অপ্রকাশ' : 'প্রকাশ'}</button>
+        <button class="ghost small" onclick="toggleFeat('${x.id}', ${!x.is_featured})">${x.is_featured ? 'ফিচারড সরান' : 'ফিচারড করুন'}</button>
+        <button class="danger small" onclick="delContent('${x.id}')">মুছুন</button>
+      </div></td></tr>`).join('') || '<tr><td colspan="6" class="muted">কোনো কনটেন্ট নেই — উপরে আপলোড করুন।</td></tr>';
+}
+function openEdit(id){
+  const x = adminContents.find(c => c.id === id);
+  if (!x) return;
+  $('#editId').value = x.id;
+  $('#editTitle').value = x.title || '';
+  $('#editDesc').value = x.description || '';
+  $('#editCat').value = x.category || '';
+  $('#editAds').value = x.ad_count ?? 3;
+  $('#editMsg').textContent = '';
+  $('#editCard').classList.remove('hidden');
+  $('#editCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+$('#cancelEditBtn').onclick = () => $('#editCard').classList.add('hidden');
+$('#saveEditBtn').onclick = async () => {
+  const id = $('#editId').value;
+  const r = await api('/api/admin/contents/' + id, {method:'PATCH', body: JSON.stringify({
+    title: $('#editTitle').value, description: $('#editDesc').value,
+    category: $('#editCat').value, ad_count: parseInt($('#editAds').value, 10) || 0 })});
+  if (r.ok){ $('#editMsg').textContent = '✅ সংরক্ষিত হয়েছে'; $('#editCard').classList.add('hidden'); loadAll(); }
+  else $('#editMsg').textContent = '❌ ভুল: ' + (r.error || 'অজানা');
+};
+$('#contentSearch').addEventListener('input', renderContentRows);
+$('#contentCatFilter').addEventListener('change', renderContentRows);
 // থিম টগল — ডার্ক / হালকা (পছন্দ ব্রাউজারে সংরক্ষিত থাকে)
 function applyTheme(t){ document.documentElement.setAttribute('data-theme', t); localStorage.setItem('admin_theme', t); $('#themeBtn').textContent = t === 'dark' ? '☀️ হালকা' : '🌙 ডার্ক'; }
 applyTheme(localStorage.getItem('admin_theme') || 'light');
@@ -176,17 +260,27 @@ async function loadAll(){
   }
   const c = await api('/api/admin/contents');
   if (c.ok){
-    $('#contentRows').innerHTML = c.contents.map(x => `<tr>
-      <td>${x.thumbnail_url ? `<img class="thumb" src="${x.thumbnail_url}">` : '-'}</td>
-      <td><b>${esc(x.title)}</b>${x.is_featured ? ' <span class="badge gold">ফিচারড</span>' : ''}<br><span class="muted">${x.id} · ${esc(x.category)}</span></td>
-      <td>${esc(x.file_name)}<br><span class="muted">${fmtSize(x.file_size)}</span></td>
-      <td>${x.ad_count}টি</td>
-      <td>${x.is_published ? '<span class="badge">প্রকাশিত</span>' : '<span class="badge off">খসড়া</span>'}</td>
-      <td><div class="row">
-        <button class="ghost small" onclick="togglePub('${x.id}', ${!x.is_published})">${x.is_published ? 'অপ্রকাশ' : 'প্রকাশ'}</button>
-        <button class="ghost small" onclick="toggleFeat('${x.id}', ${!x.is_featured})">${x.is_featured ? 'ফিচারড সরান' : 'ফিচারড করুন'}</button>
-        <button class="danger small" onclick="delContent('${x.id}')">মুছুন</button>
-      </div></td></tr>`).join('') || '<tr><td colspan="6" class="muted">কোনো কনটেন্ট নেই — উপরে আপলোড করুন।</td></tr>';
+    adminContents = c.contents || [];
+    const cats = [...new Set(adminContents.map(x => x.category).filter(Boolean))].sort();
+    const sel = $('#contentCatFilter');
+    const cur = sel.value;
+    sel.innerHTML = '<option value="">সব ক্যাটাগরি</option>' + cats.map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join('');
+    if (cats.includes(cur)) sel.value = cur;
+    renderContentRows();
+  }
+  const u = await api('/api/admin/users');
+  if (u.ok){
+    $('#userRows').innerHTML = u.users.map(x => `<tr>
+      <td>${x.telegram_id}${x.username ? ' ('+esc(x.username)+')' : ''}</td>
+      <td>${esc(x.first_name || '-')}</td><td>${x.credit || 0}</td>
+      <td>${x.unlock_count ?? 0}</td><td class="muted">${x.created_at}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">কোনো ইউজার নেই।</td></tr>';
+  }
+  const un = await api('/api/admin/unlocks');
+  if (un.ok){
+    $('#unlockRows').innerHTML = un.unlocks.map(x => `<tr>
+      <td>${x.telegram_id}</td><td>${esc(x.title)}</td>
+      <td class="muted">${x.unlocked_at || x.created_at}</td>
+      <td>${x.delivery_status === 'success' ? '<span class="badge">সফল</span>' : x.delivery_status === 'failed' ? '<span class="badge off">ব্যর্থ</span>' : '<span class="badge warn">' + esc(x.delivery_status || 'pending') + '</span>'}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">কোনো আনলক নেই।</td></tr>';
   }
   const d = await api('/api/admin/deliveries');
   if (d.ok){
@@ -209,13 +303,22 @@ $('#saveSettingsBtn').onclick = async () => {
 };
 async function delContent(id){ if(!confirm('এই কনটেন্টটি মুছে ফেলবেন? ফাইলটাও ডিস্ক থেকে মুছে যাবে।')) return; await api('/api/admin/contents/'+id, {method:'DELETE'}); loadAll(); }
 async function retryDel(id){ await api('/api/admin/deliveries/'+id+'/retry', {method:'POST'}); loadAll(); }
-$('#uploadForm').addEventListener('submit', async (e) => {
+$('#uploadForm').addEventListener('submit', (e) => {
   e.preventDefault();
-  $('#uploadMsg').textContent = 'আপলোড হচ্ছে...';
-  const r = await fetch('/api/admin/contents', {method:'POST', body: new FormData(e.target)});
-  const j = await r.json();
-  $('#uploadMsg').textContent = j.ok ? '✅ আপলোড হয়েছে: ' + j.content.id : '❌ ভুল: ' + (j.error || 'অজানা');
-  if (j.ok){ e.target.reset(); loadAll(); }
+  const msg = $('#uploadMsg');
+  msg.textContent = 'আপলোড হচ্ছে... 0%';
+  // fetch-এ আপলোড প্রোগ্রেস নেই, তাই XHR — বড় ফাইলে % দেখায়
+  const xhr = new XMLHttpRequest();
+  xhr.open('POST', '/api/admin/contents');
+  xhr.upload.onprogress = (ev) => { if (ev.lengthComputable) msg.textContent = 'আপলোড হচ্ছে... ' + Math.round(ev.loaded / ev.total * 100) + '%'; };
+  xhr.onload = () => {
+    let j = {};
+    try { j = JSON.parse(xhr.responseText); } catch (_) {}
+    msg.textContent = j.ok ? '✅ আপলোড হয়েছে: ' + j.content.id : '❌ ভুল: ' + (j.error || 'অজানা');
+    if (j.ok){ e.target.reset(); loadAll(); }
+  };
+  xhr.onerror = () => { msg.textContent = '❌ নেটওয়ার্ক সমস্যা — আবার চেষ্টা করুন।'; };
+  xhr.send(new FormData(e.target));
 });
 checkMe();
 </script>

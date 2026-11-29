@@ -58,20 +58,36 @@
   .notice{background:rgba(0,229,192,.1);border:1px solid var(--border);border-radius:12px;padding:10px 12px;font-size:13px;margin:0 0 12px;color:#c3dbe0}
 
   /* কনটেন্ট কার্ড */
-  .card{background:var(--card);border:1px solid var(--border-soft);border-radius:22px;overflow:hidden;margin-bottom:18px}
+  .card{background:var(--card);border:1px solid var(--border-soft);border-radius:22px;overflow:hidden;margin-bottom:18px;transition:transform .15s ease,box-shadow .15s ease}
+  .card:hover{box-shadow:0 6px 22px rgba(0,0,0,.35)}
+  .card:active{transform:scale(.985)}
   .thumb{position:relative;aspect-ratio:16/9;background:linear-gradient(135deg,#123f4d,#0a2a4a 45%,#123a5e);display:flex;align-items:center;justify-content:center;overflow:hidden}
   .thumb img{width:100%;height:100%;object-fit:cover;display:block}
   .thumb .play{width:64px;height:64px;border-radius:50%;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.35);display:flex;align-items:center;justify-content:center;font-size:26px;color:#00e5c0}
   .thumb .new{position:absolute;top:12px;left:12px;background:#ff3b4e;color:#fff;font-size:12px;font-weight:800;padding:5px 12px;border-radius:999px}
   .thumb .new.featured{background:#f59e0b;color:#231600}
   .thumb .views{position:absolute;bottom:12px;left:12px;background:rgba(0,0,0,.55);font-size:13px;padding:5px 11px;border-radius:999px;display:flex;gap:5px;align-items:center}
-  .thumb .fav{position:absolute;bottom:12px;right:12px;width:42px;height:42px;border-radius:50%;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.25);color:#fff;font-size:19px;display:flex;align-items:center;justify-content:center;cursor:pointer}
+  .thumb .fav{position:absolute;bottom:12px;right:12px;width:42px;height:42px;border-radius:50%;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.25);color:#fff;font-size:19px;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:transform .12s ease,background .15s ease,color .15s ease}
+  .thumb .fav:active{transform:scale(.88)}
+  .thumb .fav.active{color:#ff5c7a;border-color:rgba(255,92,122,.6);background:rgba(255,92,122,.18)}
   .card .body{padding:16px}
   .card h3{font-size:18px;line-height:1.4;margin:0 0 12px;font-weight:800}
   .badges{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
   .badge{border:1px solid var(--border-soft);background:rgba(255,255,255,.05);border-radius:999px;padding:7px 13px;font-size:13px;font-weight:700;color:#c3dbe0}
   .badge.cyan{color:#00e5c0;border-color:rgba(0,229,192,.4);background:rgba(0,229,192,.08)}
-  .unlock-btn{width:100%;background:var(--grad);color:#04222b;border:0;border-radius:999px;padding:15px;font-size:17px;font-weight:800;cursor:pointer}
+  .unlock-btn{width:100%;background:var(--grad);color:#04222b;border:0;border-radius:999px;padding:15px;font-size:17px;font-weight:800;cursor:pointer;transition:transform .1s ease,opacity .15s ease}
+  .unlock-btn:active{transform:scale(.97)}
+  .btn-grad:active,.btn-full:active{transform:scale(.97)}
+  .btn-grad,.btn-full{transition:transform .1s ease}
+
+  /* লোডিং স্কেলেটন */
+  .skel{border-radius:22px;background:linear-gradient(90deg,#102a3a 25%,#16344a 50%,#102a3a 75%);background-size:200% 100%;animation:shimmer 1.2s infinite linear;margin-bottom:18px}
+  @keyframes shimmer{to{background-position:-200% 0}}
+  .empty-big{text-align:center;padding:28px 12px;color:var(--muted)}
+  .empty-big .big{font-size:42px;line-height:1}
+  .empty-big p{margin:10px 0 14px;font-size:15px}
+  .sheet video{width:100%;max-height:300px;border-radius:14px;background:#000}
+  .avatar{width:64px;height:64px;border-radius:50%;background:var(--grad);color:#04222b;font-size:28px;font-weight:800;display:flex;align-items:center;justify-content:center;flex:0 0 auto}
   .unlock-btn:disabled{opacity:.6;cursor:default}
   .link-btn{width:52px;flex:0 0 52px;height:52px;border-radius:50%;border:1px solid var(--border-soft);background:rgba(255,255,255,.05);color:#00e5c0;font-size:20px;cursor:pointer}
   .card-actions{display:flex;gap:10px}
@@ -127,7 +143,7 @@
 
   <div id="list"></div>
   <div id="mine" class="hidden"></div>
-  <p id="empty" class="muted hidden">কোনো কনটেন্ট পাওয়া যায়নি।</p>
+  <div id="empty" class="empty-big hidden"><div class="big">🔍</div><p>কোনো কনটেন্ট পাওয়া যায়নি।<br>অন্য কিছু খুঁজে দেখুন, বা সব কনটেন্ট দেখুন।</p><button class="btn-ghost" onclick="document.getElementById('q').value='';activeCat='';loadContents()">সব কনটেন্ট দেখুন</button></div>
 </div>
 
 <nav class="bottomnav"><div class="inner">
@@ -169,6 +185,31 @@ let catCounts = {};
 let myCredit = 0;
 let myReferrals = 0;
 let referralLink = '';
+let myFavs = new Set();
+
+// ---------- পছন্দ (favorites) — সার্ভারে সংরক্ষিত, ট্যাবে দেখায় ----------
+async function loadFavorites(){
+  try {
+    const r = await fetch('/api/favorites?telegram_id=' + myId); const j = await r.json();
+    if (j.ok) myFavs = new Set(j.favorites.map(c => c.id));
+  } catch(e){}
+}
+async function toggleFav(id, ev){
+  if (ev) ev.stopPropagation();
+  try {
+    const body = { content_id: id, initData };
+    if (!tgUser) body.telegram_id = parseInt(testId, 10);
+    const r = await fetch('/api/favorites', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+    const j = await r.json();
+    if (!j.ok){ showToast('পছন্দ সংরক্ষণ হয়নি'); return; }
+    if (j.favorited){ myFavs.add(id); showToast('পছন্দে যোগ হয়েছে ❤'); }
+    else { myFavs.delete(id); showToast('পছন্দ থেকে সরানো হয়েছে'); }
+    document.querySelectorAll(`[data-fav="${id}"]`).forEach(el => {
+      el.classList.toggle('active', j.favorited);
+      el.textContent = j.favorited ? '♥' : '♡';
+    });
+  } catch(e){ showToast('নেটওয়ার্ক সমস্যা — আবার চেষ্টা করুন'); }
+}
 
 // ---------- Monetag বিজ্ঞাপন ----------
 // SDK শুধু সার্ভার কনফিগে zone id থাকলেই লোড হয়। পুরস্কার কখনো ফ্রন্টএন্ডের
@@ -295,6 +336,7 @@ function renderChips(){
     {label:'Bangladesh', value:'Bangladesh', n: catCounts.Bangladesh ?? allContents.filter(c => c.category === 'Bangladesh').length},
     {label:'Trending', value:'Trending', n: catCounts.Trending ?? allContents.filter(c => c.category === 'Trending').length},
     {label:'New', value:'New', n: newCount},
+    {label:'জনপ্রিয়', value:'Popular', n: allContents.length},
     {label:'Recent', value:'Recent', n: allContents.length},
   ];
   allCategories.forEach(c => { if(!chips.some(x => x.value === c)) chips.push({label:c, value:c, n: catCounts[c] ?? allContents.filter(x => x.category === c).length}); });
@@ -307,7 +349,7 @@ function sponsoredHtml(){
   return `<div class="sponsored"><div class="label">SPONSORED</div><div class="box">স্পন্সরড জায়গা — বিজ্ঞাপন পরে যুক্ত হবে</div></div>`;
 }
 function cardHtml(c, isDemo){
-  const views = pseudoViews(c.id);
+  const views = (c.views !== undefined && c.views !== null) ? c.views : pseudoViews(c.id);
   const adCount = c.ad_count || 3;
   const badge = c.is_featured ? '<span class="new featured">FEATURED</span>' : '<span class="new">NEW</span>';
   return `<article class="card">
@@ -315,7 +357,7 @@ function cardHtml(c, isDemo){
       ${c.thumbnail_url ? `<img src="${esc(c.thumbnail_url)}" alt="">` : '<div class="play">▶</div>'}
       ${badge}
       <span class="views">👁 ${bn(views)}</span>
-      <span class="fav" onclick="event.stopPropagation(); showToast('পছন্দে যোগ হয়েছে ❤')">♡</span>
+      <span class="fav${myFavs.has(c.id) ? ' active' : ''}" data-fav="${c.id}" onclick="toggleFav('${c.id}', event)">${myFavs.has(c.id) ? '♥' : '♡'}</span>
     </div>
     <div class="body">
       <h3>${esc(c.title)}</h3>
@@ -366,8 +408,11 @@ async function registerReferral(){
 }
 async function loadContents(){
   const q = document.getElementById('q').value.trim();
-  const serverCat = (activeCat === 'New' || activeCat === 'Recent') ? '' : activeCat;
-  const params = new URLSearchParams(); if(q) params.set('q', q); if(serverCat) params.set('category', serverCat);
+  const serverCat = (activeCat === 'New' || activeCat === 'Recent' || activeCat === 'Popular') ? '' : activeCat;
+  const sort = activeCat === 'Popular' ? 'popular' : '';
+  const params = new URLSearchParams(); if(q) params.set('q', q); if(serverCat) params.set('category', serverCat); if(sort) params.set('sort', sort);
+  const listEl = document.getElementById('list');
+  if (!listEl.children.length) listEl.innerHTML = '<div class="skel" style="height:300px"></div><div class="skel" style="height:300px"></div>';
   let j = {ok:false, contents:[]};
   try { const r = await fetch('/api/contents?' + params.toString()); j = await r.json(); } catch(e){}
   allContents = j.ok ? j.contents : [];
@@ -394,10 +439,21 @@ async function openDetail(id){
   const r = await fetch('/api/contents/' + id); const j = await r.json();
   if (!j.ok) return;
   const c = j.content;
+  // প্রিভিউ: ভিডিও হলে আসল প্লেয়ার (১৫ সেকেন্ডের প্রিভিউ), ছবি হলে ছবি,
+  // অন্য ফাইলে থাম্বনেইল। প্রিভিউ URL পুরো ফাইল স্ট্রিম করে — প্লেয়ারে
+  // ১৫ সেকেন্ডে থামে; পুরো ফাইল লক রাখতে পরে ছোট ক্লিপ লাগবে।
+  const ext = (c.file_name || '').split('.').pop().toLowerCase();
+  const isVideo = (c.file_type || '').startsWith('video') || ['mp4', 'webm', 'mov', 'mkv'].includes(ext);
+  const isImage = (c.file_type || '').startsWith('image') || ['jpg', 'jpeg', 'png', 'webp', 'gif'].includes(ext);
+  const media = isVideo
+    ? `<video id="previewVideo" controls preload="metadata" playsinline src="/api/preview/${encodeURIComponent(c.id)}"></video><p id="previewNote" class="muted">▶ প্রিভিউ — প্রথম ১৫ সেকেন্ড। পুরো ভিডিও পেতে আনলক করুন।</p>`
+    : isImage
+    ? `<img src="/api/preview/${encodeURIComponent(c.id)}">`
+    : (c.thumbnail_url ? `<img src="${esc(c.thumbnail_url)}">` : '<div class="thumb" style="border-radius:14px"><div class="play">▶</div></div>');
   document.getElementById('sheet').innerHTML = `
-    ${c.thumbnail_url ? `<img src="${esc(c.thumbnail_url)}">` : '<div class="thumb" style="border-radius:14px"><div class="play">▶</div></div>'}
+    ${media}
     <h2>${esc(c.title)}</h2>
-    <p class="muted">${esc(c.category)} · ${esc(c.file_name)} · ${fmtSize(c.file_size)}</p>
+    <p class="muted">${esc(c.category)} · ${esc(c.file_name)} · ${fmtSize(c.file_size)} · 👁 ${bn(c.views || 0)}</p>
     <p>${esc(c.description||'')}</p>
     <p><span class="badge cyan">🔒 আনলক করতে ${bn(c.ad_count)}টি বিজ্ঞাপন</span></p>
     <p class="muted">${adsConfig.enabled ? 'প্রতিটি বিজ্ঞাপন দেখা শেষ হলে সার্ভার যাচাই করে আনলক করবে — আনলক হলে আলাদা ডেলিভারি বট ফাইল পাঠিয়ে দেবে।' : 'বিজ্ঞাপন এখনো যুক্ত হয়নি — টেস্ট মোডে সরাসরি আনলক হবে, আনলক হলে আলাদা ডেলিভারি বট ফাইল পাঠিয়ে দেবে।'}</p>
@@ -406,6 +462,14 @@ async function openDetail(id){
     <button class="btn-secondary" id="closeBtn">বন্ধ করুন</button>
     <p id="unlockMsg" class="muted"></p>`;
   document.getElementById('modal').classList.remove('hidden');
+  const pv = document.getElementById('previewVideo');
+  if (pv) pv.addEventListener('timeupdate', () => {
+    if (pv.currentTime >= 15){
+      pv.pause();
+      const n = document.getElementById('previewNote');
+      if (n) n.textContent = '⏸ প্রিভিউ শেষ (১৫ সেকেন্ড) — পুরো ভিডিও পেতে আনলক করুন।';
+    }
+  });
   document.getElementById('closeBtn').onclick = () => document.getElementById('modal').classList.add('hidden');
   document.getElementById('unlockBtn').onclick = async () => {
     const btn = document.getElementById('unlockBtn');
@@ -449,14 +513,26 @@ async function openDetail(id){
   };
 }
 async function loadMine(){
-  const r = await fetch('/api/my-unlocks?telegram_id=' + myId); const j = await r.json();
   const box = document.getElementById('mine');
-  if (!j.ok || !j.unlocks.length){ box.innerHTML = '<p class="muted">এখনো কিছু আনলক করেননি।</p>'; return; }
-  box.innerHTML = j.unlocks.map(u => {
+  let favHtml = '';
+  try {
+    const rf = await fetch('/api/favorites?telegram_id=' + myId); const jf = await rf.json();
+    const favs = jf.ok ? jf.favorites : [];
+    favHtml = favs.length
+      ? '<h3 style="margin:4px 2px 10px">♡ পছন্দের কনটেন্ট</h3>' + favs.map(c => `<div class="card"><div class="body">
+        <h3>${esc(c.title)}</h3><p class="muted">${esc(c.category || '')} · ${fmtSize(c.file_size)} · 👁 ${bn(c.views || 0)}</p>
+        <button class="btn-full" onclick="openDetail('${c.id}')">দেখুন / আনলক করুন</button></div></div>`).join('')
+      : '<p class="muted">এখনো কিছু পছন্দ করেননি — কার্ডের ♡ চাপুন।</p>';
+  } catch(e){ favHtml = ''; }
+  const r = await fetch('/api/my-unlocks?telegram_id=' + myId); const j = await r.json();
+  const unHtml = (!j.ok || !j.unlocks.length)
+    ? '<p class="muted">এখনো কিছু আনলক করেননি।</p>'
+    : '<h3 style="margin:14px 2px 10px">🔓 আমার আনলক</h3>' + j.unlocks.map(u => {
     const blocked = u.delivery_status === 'failed' || isBotBlockedError(u.delivery_error);
     return `<div class="card"><div class="body">
     <h3>${esc(u.title)}</h3><p class="muted">আনলক: ${u.unlocked_at || '-'} · ডেলিভারি: ${esc(u.delivery_status || 'pending')}</p>
     ${blocked && u.delivery_id ? `<button class="btn-full" onclick="openDeliveryBot('${esc(u.delivery_id)}')">🤖 ডেলিভারি বট স্টার্ট করুন</button>` : ''}</div></div>`;}).join('');
+  box.innerHTML = favHtml + unHtml;
 }
 function setNav(name){
   document.querySelectorAll('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.nav === name));
@@ -472,11 +548,16 @@ document.querySelectorAll('.nav-item').forEach(b => b.onclick = () => {
   const n = b.dataset.nav;
   if (n === 'profile'){
     setNav('profile');
-    document.getElementById('sheet').innerHTML = `<h2>প্রোফাইল</h2>
-      <p>টেলিগ্রাম আইডি: ${esc(myId)}</p>
-      <p>নাম: ${esc(tgUser ? (tgUser.first_name || '') : 'টেস্ট ইউজার')}</p>
-      <p>ক্রেডিট: ${bn(myCredit)} · রেফারেল: ${bn(myReferrals)} জন · আনলক করা কনটেন্ট পছন্দ ট্যাবে দেখা যাবে।</p>
+    const initial = esc(((tgUser && tgUser.first_name) ? tgUser.first_name : 'ট')[0] || 'ট');
+    document.getElementById('sheet').innerHTML = `
+      <div style="display:flex;gap:14px;align-items:center;margin:6px 0 14px">
+        <div class="avatar">${initial}</div>
+        <div><h2 style="margin:0">${esc(tgUser ? (tgUser.first_name || '') : 'টেস্ট ইউজার')}</h2>
+        <p class="muted" style="margin:2px 0 0">টেলিগ্রাম আইডি: ${esc(myId)}</p></div>
+      </div>
+      <div class="badges"><span class="badge cyan">♛ ক্রেডিট: ${bn(myCredit)}</span><span class="badge">🎁 রেফারেল: ${bn(myReferrals)} জন</span><span class="badge">♡ পছন্দ: ${bn(myFavs.size)}</span></div>
       <p class="muted">ইনভাইট লিংক: ${esc(inviteLink())}</p>
+      <button class="btn-full" onclick="copyText(inviteLink(), 'ইনভাইট লিংক কপি হয়েছে 🎁')">🎁 ইনভাইট লিংক কপি</button>
       <button class="btn-secondary" onclick="document.getElementById('modal').classList.add('hidden')">বন্ধ করুন</button>`;
     document.getElementById('modal').classList.remove('hidden');
   } else if (n === 'guide'){
@@ -490,7 +571,7 @@ document.querySelectorAll('.nav-item').forEach(b => b.onclick = () => {
   } else setNav(n);
 });
 document.getElementById('modal').addEventListener('click', (e) => { if (e.target.id === 'modal') e.target.classList.add('hidden'); });
-loadCats(); loadContents(); loadCredits(); registerReferral(); loadAdsConfig();
+loadCats(); loadContents(); loadCredits(); registerReferral(); loadAdsConfig(); loadFavorites();
 </script>
 </body>
 </html>

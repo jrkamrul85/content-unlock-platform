@@ -82,6 +82,13 @@ CREATE TABLE IF NOT EXISTS ad_views (
   created_at TEXT DEFAULT (datetime('now'))
 );
 
+CREATE TABLE IF NOT EXISTS favorites (
+  telegram_id INTEGER NOT NULL,
+  content_id TEXT NOT NULL REFERENCES contents(id) ON DELETE CASCADE,
+  created_at TEXT DEFAULT (datetime('now')),
+  PRIMARY KEY (telegram_id, content_id)
+);
+
 CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
@@ -104,6 +111,7 @@ function addColumn(table, column, def) {
   } catch (e) { console.error('migration failed:', table, column, e.message); }
 }
 addColumn('contents', 'is_featured', 'INTEGER DEFAULT 0');
+addColumn('contents', 'views', 'INTEGER DEFAULT 0');
 addColumn('users', 'credit', 'INTEGER DEFAULT 0');
 
 db.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('referral_credit_per_referral', '1')").run();

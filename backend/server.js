@@ -74,6 +74,7 @@ function publicContent(row) {
     file_size: row.file_size,
     file_type: row.file_type,
     ad_count: row.ad_count,
+    views: row.views || 0,
     is_published: !!row.is_published,
     is_featured: !!row.is_featured,
     created_at: row.created_at,
@@ -125,8 +126,12 @@ app.get('/api/health', (req, res) => {
 app.get('/api/contents', (req, res) => {
   const q = (req.query.q || '').trim();
   const cat = (req.query.category || '').trim();
+  const sort = (req.query.sort || '').trim();
   let rows;
-  const order = 'ORDER BY is_featured DESC, created_at DESC';
+  // সর্টিং: popular = ভিউ বেশি আগে; new = নতুন আগে; ডিফল্ট = ফিচারড আগে
+  const order = sort === 'popular' ? 'ORDER BY views DESC, created_at DESC'
+    : sort === 'new' ? 'ORDER BY created_at DESC'
+    : 'ORDER BY is_featured DESC, created_at DESC';
   if (q && cat) rows = db.prepare(`SELECT * FROM contents WHERE is_published=1 AND category=? AND (title LIKE ? OR description LIKE ?) ${order}`).all(cat, `%${q}%`, `%${q}%`);
   else if (q) rows = db.prepare(`SELECT * FROM contents WHERE is_published=1 AND (title LIKE ? OR description LIKE ?) ${order}`).all(`%${q}%`, `%${q}%`);
   else if (cat) rows = db.prepare(`SELECT * FROM contents WHERE is_published=1 AND category=? ${order}`).all(cat);
@@ -136,7 +141,41 @@ app.get('/api/contents', (req, res) => {
 app.get('/api/contents/:id', (req, res) => {
   const row = db.prepare('SELECT * FROM contents WHERE id=? AND is_published=1').get(req.params.id);
   if (!row) return res.status(404).json({ ok: false, error: 'not_found' });
+  // ডিটেইল খুললেই আসল ভিউ +১ (ভুয়া ভিউ আর নয়)
+  db.prepare('UPDATE contents SET views = COALESCE(views, 0) + 1 WHERE id=?').run(req.params.id);
+  row.views = (row.views || 0) + 1;
   res.json({ ok: true, content: publicContent(row) });
+});
+// প্রিভিউ স্ট্রিম — ডিটেইল শিটের ভিডিও প্লেয়ার / ছবি প্রিভিউয়ের জন্য।
+// শুধু প্রকাশিত কনটেন্ট, Range সাপোর্ট (ভিডিও সিক করতে লাগে)।
+// নোট: প্রিভিউয়ের জন্য ফাইলের বাইট স্ট্রিম হয় — প্লেয়ারে ১৫ সেকেন্ডের
+// সফট ক্যাপ আছে (মিনি অ্যাপ), কিন্তু URL জানা থাকলে পুরো বাইট নেওয়া যায়;
+// পুরো ফাইল লক রাখতে হলে পরে ছোট প্রিভিউ ক্লিপ বানাতে হবে (ffmpeg লাগবে)।
+app.get('/api/preview/:id', (req, res) => {
+  const row = db.prepare('SELECT * FROM contents WHERE id=? AND is_published=1').get(req.params.id);
+  if (!row || !row.file_path || !fs.existsSync(row.file_path)) return res.status(404).json({ ok: false, error: 'not_found' });
+  const size = fs.statSync(row.file_path).size;
+  // file_type আপলোডের সময় অনেক ক্ষেত্রে application/octet-stream হয় —
+  // এক্সটেনশন দিয়ে আসল MIME ঠিক করা হয়, নইলে ব্রাউজার ভিডিও চালায় না।
+  const ext = (row.file_name || '').split('.').pop().toLowerCase();
+  const mimeByExt = { mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime', mkv: 'video/x-matroska', mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', pdf: 'application/pdf' };
+  const type = mimeByExt[ext] || row.file_type || 'application/octet-stream';
+  const range = req.headers.range;
+  res.setHeader('Accept-Ranges', 'bytes');
+  res.setHeader('Content-Type', type);
+  if (range) {
+    const m = /bytes=(\d*)-(\d*)/.exec(range);
+    const start = m && m[1] ? parseInt(m[1], 10) : 0;
+    const end = m && m[2] ? Math.min(parseInt(m[2], 10), size - 1) : size - 1;
+    if (start >= size || end < start) return res.status(416).setHeader('Content-Range', `bytes */${size}`).end();
+    res.status(206);
+    res.setHeader('Content-Range', `bytes ${start}-${end}/${size}`);
+    res.setHeader('Content-Length', end - start + 1);
+    fs.createReadStream(row.file_path, { start, end }).pipe(res);
+  } else {
+    res.setHeader('Content-Length', size);
+    fs.createReadStream(row.file_path).pipe(res);
+  }
 });
 app.get('/api/categories', (req, res) => {
   const rows = db.prepare("SELECT category, COUNT(*) n FROM contents WHERE is_published=1 AND category != '' GROUP BY category ORDER BY category").all();
@@ -265,6 +304,32 @@ app.get('/api/my-unlocks', (req, res) => {
   res.json({ ok: true, unlocks: rows });
 });
 
+// ---------- পছন্দ (favorites) ----------
+// টগল: পছন্দ করা থাকলে তুলে নেয়, না থাকলে যোগ করে।
+app.post('/api/favorites', (req, res) => {
+  const contentId = String(req.body.content_id || '');
+  if (!contentId) return res.status(400).json({ ok: false, error: 'content_id_required' });
+  const content = db.prepare('SELECT id FROM contents WHERE id=? AND is_published=1').get(contentId);
+  if (!content) return res.status(404).json({ ok: false, error: 'content_not_found' });
+  const user = resolveTelegramUser(req);
+  if (user.error) return res.status(401).json({ ok: false, error: user.error });
+  upsertUser(user);
+  const exists = db.prepare('SELECT 1 FROM favorites WHERE telegram_id=? AND content_id=?').get(user.telegram_id, contentId);
+  if (exists) {
+    db.prepare('DELETE FROM favorites WHERE telegram_id=? AND content_id=?').run(user.telegram_id, contentId);
+    return res.json({ ok: true, favorited: false, content_id: contentId });
+  }
+  db.prepare('INSERT INTO favorites (telegram_id, content_id) VALUES (?, ?)').run(user.telegram_id, contentId);
+  res.json({ ok: true, favorited: true, content_id: contentId });
+});
+app.get('/api/favorites', (req, res) => {
+  const tid = parseInt(req.query.telegram_id || '', 10);
+  if (!tid) return res.status(400).json({ ok: false, error: 'telegram_id_required' });
+  const rows = db.prepare(`SELECT c.* FROM favorites f JOIN contents c ON c.id=f.content_id
+    WHERE f.telegram_id=? AND c.is_published=1 ORDER BY f.created_at DESC`).all(tid);
+  res.json({ ok: true, favorites: rows.map(publicContent) });
+});
+
 // ---------- অ্যাডমিন অথ ----------
 app.post('/api/admin/login', (req, res) => {
   if (req.body.password && req.body.password === ADMIN_PASSWORD) {
@@ -371,8 +436,15 @@ app.get('/api/admin/logs', requireAdmin, (req, res) => {
   res.json({ ok: true, logs: rows });
 });
 app.get('/api/admin/users', requireAdmin, (req, res) => {
-  const rows = db.prepare('SELECT * FROM users ORDER BY created_at DESC LIMIT 200').all();
+  const rows = db.prepare(`SELECT u.*, (SELECT COUNT(*) FROM unlocks WHERE telegram_id=u.telegram_id) AS unlock_count
+    FROM users u ORDER BY created_at DESC LIMIT 200`).all();
   res.json({ ok: true, users: rows });
+});
+app.get('/api/admin/unlocks', requireAdmin, (req, res) => {
+  const rows = db.prepare(`SELECT u.*, c.title, c.file_name, d.status AS delivery_status
+    FROM unlocks u JOIN contents c ON c.id=u.content_id
+    LEFT JOIN deliveries d ON d.unlock_id=u.id ORDER BY u.created_at DESC LIMIT 200`).all();
+  res.json({ ok: true, unlocks: rows });
 });
 
 // ---------- অ্যাডমিন সেটিংস ও রেফারেল ----------
