@@ -90,9 +90,31 @@ async function tick() {
 }
 
 /**
- * ডেলিভারি বট চালু করা। টোকেন না থাকলে false ফেরত দেয় (সার্ভারকে মারে না)।
- * দুবার ডাকলে দ্বিতীয়বার কিছু করে না — একই প্রসেসে একটাই পোলিং চলে।
+ * /start <payload> — ডিপ লিংক দিয়ে আসা ইউজারকে সাথে সাথে ফাইল পাঠানো।
+ * payload = ডেলিভারি আইডি (যেমন DLV-ABC123) — মিনি অ্যাপের "Start Bot"
+ * বোতামের লিংক https://t.me/<delivery_bot>?start=<delivery_id> থেকে আসে
+ * (রেফারেন্স অ্যাপের ?start=ref_ ডিপ লিংকের মতো)।
+ * শুধু ডেলিভারির মালিককেই পাঠানো হয়; ভুল/অন্যের payload হলে কিছু করা হয় না।
+ * attempts রিসেট করে processOne() ডাকা হয় — বটের ৩-বার রিট্রাই (backoff)
+ * ভাঙে না, পাঠাতে না পারলে সেটা আবার নিজে রিট্রাই করবে।
  */
+async function deliverByPayload(chatId, payload) {
+  if (!bot) return { ok: false, error: 'bot_not_started' };
+  if (!/^DLV-[A-Z0-9]{6}$/.test(payload)) return { ok: false, error: 'bad_payload' };
+  const delivery = db.prepare('SELECT * FROM deliveries WHERE id=?').get(payload);
+  if (!delivery) return { ok: false, error: 'delivery_not_found' };
+  if (delivery.telegram_id !== chatId) return { ok: false, error: 'not_your_delivery' };
+  if (delivery.status === 'success') return { ok: true, already: true };
+  db.prepare("UPDATE deliveries SET status='pending', attempts=0, last_error=NULL, next_attempt_at=NULL WHERE id=?").run(delivery.id);
+  log('info', 'delivery_start_payload', { id: delivery.id, telegram_id: chatId });
+  await processOne(db.prepare('SELECT * FROM deliveries WHERE id=?').get(delivery.id));
+  const after = db.prepare('SELECT * FROM deliveries WHERE id=?').get(delivery.id);
+  if (after.status !== 'success') {
+    bot.sendMessage(chatId, '⚠️ ফাইল পাঠানো যায়নি — মিনি অ্যাপ থেকে আবার চেষ্টা করুন।').catch(() => {});
+    return { ok: false, error: after.last_error || 'send_failed', status: after.status };
+  }
+  return { ok: true };
+}
 function startDeliveryBot() {
   if (status.started) return true;
   if (!TOKEN) {
@@ -120,7 +142,7 @@ function startDeliveryBot() {
     startGroupImport(bot);
   } catch (e) { log('warn', 'group_import_start_failed', { message: e.message }); }
 
-  bot.onText(/\/start/, (msg) => {
+  bot.onText(/\/start(?:\s+(\S+))?/, (msg, match) => {
     const chatId = msg.chat.id;
     try {
       db.prepare(`INSERT INTO users (telegram_id, username, first_name) VALUES (?, ?, ?)
@@ -132,6 +154,10 @@ function startDeliveryBot() {
       : {};
     bot.sendMessage(chatId, 'স্বাগতম! ফাইল পেতে মিনি অ্যাপ থেকে কনটেন্ট বেছে নিন, বিজ্ঞাপন দেখে আনলক করুন — আনলক হলে এই বটই ফাইল পাঠিয়ে দেবে।', opts)
       .catch(e => log('error', 'bot_start_reply_failed', { message: e.message }));
+    // ডিপ লিংক payload থাকলে (মিনি অ্যাপের Start Bot বোতাম): ওই ডেলিভারির
+    // ফাইল সাথে সাথে পাঠানোর চেষ্টা — আগের /start রিপ্লাই আগের মতোই যায়।
+    const payload = match && match[1] ? match[1].trim() : '';
+    if (payload) deliverByPayload(chatId, payload).catch(e => log('error', 'delivery_start_payload_failed', { message: e.message }));
   });
 
   tickTimer = setInterval(tick, POLL_MS);
@@ -153,4 +179,4 @@ if (require.main === module) {
   startDeliveryBot();
 }
 
-module.exports = { startDeliveryBot, stopDeliveryBot, getDeliveryBotStatus };
+module.exports = { startDeliveryBot, stopDeliveryBot, getDeliveryBotStatus, deliverByPayload };

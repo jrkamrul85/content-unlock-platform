@@ -240,11 +240,26 @@ app.post('/api/unlock', (req, res) => {
   res.json({ ok: true, test_mode: !!adCheck.testMode, unlock: { id: unlock.id, status: unlock.status }, delivery: { id: delivery.id, status: delivery.status }, note: adCheck.testMode ? 'টেস্ট মোড: বিজ্ঞাপন ছাড়া আনলক হয়েছে। Monetag চালু করতে .env-এ MONETAG_SECRET + MONETAG_ZONE_ID বসিয়ে ADS_ENABLED=true করুন।' : undefined });
 });
 
+// ইউজারের নিজের ডেলিভারি আবার পাঠানো — মিনি অ্যাপের "আবার পাঠান" বোতাম
+// (ডেলিভারি বট স্টার্ট করার পর)। শুধু নিজের ডেলিভারি, মালিকানা যাচাই করে;
+// অ্যাডমিন রিট্রাইয়ের মতোই attempts রিসেট হয় — বটের ৩-বার রিট্রাই (backoff)
+// ভাঙে না, সেটা আলাদা লুপে চলতে থাকে।
+app.post('/api/deliveries/:id/retry', (req, res) => {
+  const row = db.prepare('SELECT * FROM deliveries WHERE id=?').get(req.params.id);
+  if (!row) return res.status(404).json({ ok: false, error: 'not_found' });
+  const user = resolveTelegramUser(req);
+  if (user.error) return res.status(401).json({ ok: false, error: user.error });
+  if (row.telegram_id !== user.telegram_id) return res.status(403).json({ ok: false, error: 'not_your_delivery' });
+  db.prepare("UPDATE deliveries SET status='pending', attempts=0, last_error=NULL, next_attempt_at=NULL WHERE id=?").run(req.params.id);
+  log('info', 'delivery_retry_user', { id: req.params.id, telegram_id: user.telegram_id });
+  res.json({ ok: true, delivery: { id: row.id, status: 'pending' } });
+});
+
 // ইউজারের আনলক ইতিহাস (মিনি অ্যাপ)
 app.get('/api/my-unlocks', (req, res) => {
   const tid = parseInt(req.query.telegram_id || '', 10);
   if (!tid) return res.status(400).json({ ok: false, error: 'telegram_id_required' });
-  const rows = db.prepare(`SELECT u.*, c.title, c.file_name, d.status AS delivery_status
+  const rows = db.prepare(`SELECT u.*, c.title, c.file_name, d.id AS delivery_id, d.status AS delivery_status, d.last_error AS delivery_error
     FROM unlocks u JOIN contents c ON c.id=u.content_id
     LEFT JOIN deliveries d ON d.unlock_id=u.id WHERE u.telegram_id=? ORDER BY u.created_at DESC`).all(tid);
   res.json({ ok: true, unlocks: rows });

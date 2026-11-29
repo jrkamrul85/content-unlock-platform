@@ -5,8 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>প্রিমিয়াম ভাইরাল ভিডিও — মিনি অ্যাপ</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
-<!-- Monetag SDK — In-App Interstitial (zone 10706989). এই ট্যাগ শুধু show_10706989
-     ফাংশনটা বানায়; বিজ্ঞাপন নিজে থেকে দেখায় না — সেটা নিচে initMonetagInApp() করে। -->
+<!-- Monetag SDK — zone 10706989। এই ট্যাগ শুধু show_10706989 ফাংশনটা
+     বানায়; বিজ্ঞাপন নিজে থেকে দেখায় না। বিজ্ঞাপন আসে শুধু আনলকের সময়
+     rewarded ফ্লোতে (ymid দিয়ে show_10706989 ডাকা হয়) — In-App
+     ইন্টারস্টিশিয়াল অটো-শো বন্ধ (২০২৬-১১-২৯)। -->
 <script src="//libtl.com/sdk.js" data-zone="10706989" data-sdk="show_10706989"></script>
 <style>
   *{box-sizing:border-box}
@@ -190,51 +192,12 @@ function loadMonetagSdk(){
   });
 }
 
-// ---------- Monetag In-App Interstitial ----------
-// ব্যবহারকারীর দেওয়া সেটআপ — হুবহু, কোনো মান বদলানো হয়নি। Monetag ডক অনুযায়ী
-// এই কলটা একটা অটো-শো সেশন চালু করে (৬ মিনিটে সর্বোচ্চ ২টি বিজ্ঞাপন, ৩০ সেকেন্ড
-// ব্যবধানে, প্রথমটি ৫ সেকেন্ড পর); Promise সিডিউল বসার সাথে সাথেই রিজলভ হয়,
-// কোনো বিজ্ঞাপন দেখার অপেক্ষায় নয়। একবার চালু হলে বারবার কল অগ্রাহ্য হয় —
-// তাই একবারই চালানো হয়। এই ফরম্যাটে ymid যায় না, তাই এর impression পোস্টব্যাক
-// আনলকের যাচাইয়ে গোনা হয় না — আনলকের গেট আগের মতো rewarded (ymid) ফ্লোতেই থাকে।
-let inAppStarted = false;
-let inAppStarting = false;
-function waitForMonetagFn(timeoutMs){
-  return new Promise((resolve) => {
-    const t0 = Date.now();
-    const tick = () => {
-      const fn = monetagShowFn();
-      if (fn) return resolve(fn);
-      if (Date.now() - t0 >= timeoutMs) return resolve(null);
-      setTimeout(tick, 250);
-    };
-    tick();
-  });
-}
-async function initMonetagInApp(){
-  if (inAppStarted || inAppStarting) return;
-  if (!adsConfig.zone_id){ console.warn('[monetag] inApp শুরু হয়নি — zone id নেই'); return; }
-  inAppStarting = true;
-  const showFn = await waitForMonetagFn(8000);
-  if (!showFn){ console.warn('[monetag] inApp শুরু হয়নি — SDK লোড হয়নি (নেটওয়ার্ক/ব্লক)'); inAppStarting = false; return; }
-  try {
-    await showFn({
-      type: 'inApp',
-      inAppSettings: {
-        frequency: 2,
-        capping: 0.1,
-        interval: 30,
-        timeout: 5,
-        everyPage: false
-      }
-    });
-    inAppStarted = true;
-    console.info('[monetag] inApp সেশন চালু — ৬ মিনিটে সর্বোচ্চ ২টি বিজ্ঞাপন');
-  } catch(e){
-    console.warn('[monetag] inApp শুরু হয়নি:', e && e.message ? e.message : e);
-  }
-  inAppStarting = false;
-}
+// ---------- Monetag In-App Interstitial — বন্ধ (২০২৬-১১-২৯) ----------
+// আগে অ্যাপ খোলার সাথে সাথে initMonetagInApp() ডাকা হতো — এটাই উল্টাপাল্টা
+// অ্যাড দেখাত। এখন inApp অটো-শো পুরোপুরি বন্ধ: অ্যাপ খুললে কোনো অ্যাড আসে
+// না। অ্যাড আসে শুধু কনটেন্টে ক্লিক করে আনলক করার চেষ্টা করলে — নিচের
+// rewarded ফ্লো (ymid + সার্ভার পোস্টব্যাক যাচাই) দিয়ে। কার্ডের নিচের
+// স্পন্সর ব্যানার স্লট (sponsoredHtml) যেমন ছিল তেমনই আছে।
 // সার্ভারে যাচাই করা বিজ্ঞাপন সংখ্যা পোল করা (পোস্টব্যাক আসতে কয়েক সেকেন্ড লাগে)
 // ফেরত: { viewed, ready }
 async function waitForAdsVerified(contentId, timeoutMs){  const t0 = Date.now();
@@ -248,6 +211,80 @@ async function waitForAdsVerified(contentId, timeoutMs){  const t0 = Date.now();
     await new Promise(r => setTimeout(r, 1500));
   }
   return last;
+}
+
+// ---------- ডেলিভারি বট স্টার্ট পপআপ ----------
+// টেলিগ্রামে বট আগে স্টার্ট না করা কাউকে মেসেজ পাঠাতে পারে না — তাই নতুন
+// ইউজার আনলক করলেও ডেলিভারি বট ফাইল পাঠাতে পারে না, যতক্ষণ সে ওই বটটা
+// স্টার্ট না করে। আনলকের পর ডেলিভারি স্ট্যাটাস পোল করে দেখা হয়: বট-ব্লকড /
+// চ্যাট-না-পাওয়া এরর বা failed হলে এই পপআপ দেখানো হয়।
+// "Start Bot" বোতামে রেফারেন্স অ্যাপের মতো ডিপ লিংক:
+//   https://t.me/PremiumVideoHubDeliveryBot?start=<delivery_id>
+// বট /start <delivery_id> পেলেই জানে কোন ফাইল পাঠাতে হবে — সাথে সাথে পাঠায়।
+const DELIVERY_BOT = 'PremiumVideoHubDeliveryBot';
+function deliveryBotLink(deliveryId){ return 'https://t.me/' + DELIVERY_BOT + (deliveryId ? '?start=' + encodeURIComponent(deliveryId) : ''); }
+function openDeliveryBot(deliveryId){
+  const url = deliveryBotLink(deliveryId);
+  if (tg && tg.openTelegramLink) tg.openTelegramLink(url);
+  else window.open(url, '_blank');
+}
+function isBotBlockedError(err){ return !!err && /blocked|forbidden|chat not found/i.test(String(err)); }
+function showDeliveryBotPopup(deliveryId, title){
+  document.getElementById('sheet').innerHTML = `
+    <h2>বট অ্যাক্টিভেট করুন</h2>
+    <p>ফাইলটি আপনার টেলিগ্রামে পেতে প্রথমে ডেলিভারি বটটি স্টার্ট (Start) করতে হবে।</p>
+    <button class="btn-full" id="startBotBtn">Open Delivery Bot</button>
+    <button class="btn-secondary" id="retryDeliveryBtn">Start করেছি, চেষ্টা করুন</button>
+    <button class="btn-secondary" id="closeBotBtn">বন্ধ করুন</button>
+    <p id="retryMsg" class="muted"></p>`;
+  document.getElementById('modal').classList.remove('hidden');
+  document.getElementById('startBotBtn').onclick = () => openDeliveryBot(deliveryId);
+  document.getElementById('closeBotBtn').onclick = () => document.getElementById('modal').classList.add('hidden');
+  document.getElementById('retryDeliveryBtn').onclick = async () => {
+    const m = document.getElementById('retryMsg');
+    const btn = document.getElementById('retryDeliveryBtn');
+    btn.disabled = true; m.textContent = 'আবার পাঠানো হচ্ছে...';
+    try {
+      const body = { initData };
+      if (!tgUser) body.telegram_id = parseInt(testId, 10);
+      const rr = await fetch('/api/deliveries/' + encodeURIComponent(deliveryId) + '/retry', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+      const jj = await rr.json();
+      if (jj.ok){ m.textContent = '✅ আবার পাঠানো হচ্ছে — বটের চ্যাট দেখুন।'; document.getElementById('modal').classList.add('hidden'); showToast('ডেলিভারি আবার পাঠানো হচ্ছে'); }
+      else { m.textContent = '❌ আবার পাঠানো যায়নি: ' + (jj.error || 'অজানা'); btn.disabled = false; }
+    } catch(e){ m.textContent = '❌ নেটওয়ার্ক সমস্যা — আবার চেষ্টা করুন।'; btn.disabled = false; }
+  };
+}
+// আনলকের পর ডেলিভারির ফলাফলের অপেক্ষা (সর্বোচ্চ ২ মিনিট, ৫ সেকেন্ড পরপর)
+// — success হলে জানিয়ে দেওয়া, blocked/failed হলে স্টার্ট-বট পপআপ।
+async function waitForDelivery(unlockId, timeoutMs){
+  const t0 = Date.now();
+  let last = null;
+  while (Date.now() - t0 < timeoutMs){
+    try {
+      const r = await fetch('/api/my-unlocks?telegram_id=' + myId);
+      const j = await r.json();
+      if (j.ok){
+        const u = j.unlocks.find(x => x.id === unlockId);
+        if (u && u.delivery_status){
+          last = { status: u.delivery_status, error: u.delivery_error || null, deliveryId: u.delivery_id || null };
+          if (u.delivery_status === 'success') return last;
+          if (u.delivery_status === 'failed' || isBotBlockedError(u.delivery_error)) return last;
+        }
+      }
+    } catch(e){}
+    await new Promise(r => setTimeout(r, 5000));
+  }
+  return last;
+}
+async function pollDeliveryAfterUnlock(unlockId, title){
+  const msg = document.getElementById('unlockMsg');
+  const res = await waitForDelivery(unlockId, 120000);
+  if (!res) return; // সময় শেষ — ডেলিভারি এখনো pending, বট নিজে রিট্রাই করবে
+  if (res.status === 'success'){ if (msg) msg.textContent = '✅ আনলক হয়েছে! ফাইল পাঠানো হয়েছে — ডেলিভারি বটের চ্যাট দেখুন।'; return; }
+  if (res.status === 'failed' || isBotBlockedError(res.error)){
+    if (msg) msg.textContent = '⚠️ ফাইল পাঠানো যায়নি — ডেলিভারি বট স্টার্ট করতে হবে।';
+    if (res.deliveryId) showDeliveryBotPopup(res.deliveryId, title);
+  }
 }
 
 function renderChips(){
@@ -364,6 +401,7 @@ async function openDetail(id){
     <p>${esc(c.description||'')}</p>
     <p><span class="badge cyan">🔒 আনলক করতে ${bn(c.ad_count)}টি বিজ্ঞাপন</span></p>
     <p class="muted">${adsConfig.enabled ? 'প্রতিটি বিজ্ঞাপন দেখা শেষ হলে সার্ভার যাচাই করে আনলক করবে — আনলক হলে আলাদা ডেলিভারি বট ফাইল পাঠিয়ে দেবে।' : 'বিজ্ঞাপন এখনো যুক্ত হয়নি — টেস্ট মোডে সরাসরি আনলক হবে, আনলক হলে আলাদা ডেলিভারি বট ফাইল পাঠিয়ে দেবে।'}</p>
+    <p class="muted">ফাইল পেতে <b>@PremiumVideoHubDeliveryBot</b> বটটা আগে স্টার্ট করে রাখুন — বট স্টার্ট না করলে ফাইল পাঠানো যায় না।</p>
     <button class="btn-full" id="unlockBtn">আনলক করুন</button>
     <button class="btn-secondary" id="closeBtn">বন্ধ করুন</button>
     <p id="unlockMsg" class="muted"></p>`;
@@ -373,8 +411,6 @@ async function openDetail(id){
     const btn = document.getElementById('unlockBtn');
     const msg = document.getElementById('unlockMsg');
     btn.disabled = true;
-    // In-App সেশন চালু না থাকলে চালু করো (ফায়ার-অ্যান্ড-ফরগেট — আনলক আটকায় না)
-    initMonetagInApp();
     const doUnlock = async () => {
       btn.textContent = 'আনলক হচ্ছে...';
       const body = { content_id: id, initData };
@@ -384,7 +420,8 @@ async function openDetail(id){
       msg.textContent = jj.ok
         ? `✅ আনলক হয়েছে! ডেলিভারি ${jj.delivery.status} — ডেলিভারি বট শীঘ্রই ফাইল পাঠাবে।`
         : `❌ ভুল: ${jj.error || 'অজানা'} ${jj.reason ? '('+jj.reason+')' : ''}${jj.viewed !== undefined ? ' — যাচাই করা বিজ্ঞাপন: ' + jj.viewed + '/' + jj.required : ''}`;
-      if (jj.ok) btn.textContent = 'আনলক হয়েছে ✅'; else { btn.disabled = false; btn.textContent = 'আনলক করুন'; }
+      if (jj.ok) { btn.textContent = 'আনলক হয়েছে ✅'; pollDeliveryAfterUnlock(jj.unlock.id, c.title); }
+      else { btn.disabled = false; btn.textContent = 'আনলক করুন'; }
     };
     // বিজ্ঞাপন মোড: প্রতিটি বিজ্ঞাপন দেখানো + সার্ভার যাচাইয়ের অপেক্ষা
     if (adsConfig.enabled && adsConfig.zone_id){
@@ -415,8 +452,11 @@ async function loadMine(){
   const r = await fetch('/api/my-unlocks?telegram_id=' + myId); const j = await r.json();
   const box = document.getElementById('mine');
   if (!j.ok || !j.unlocks.length){ box.innerHTML = '<p class="muted">এখনো কিছু আনলক করেননি।</p>'; return; }
-  box.innerHTML = j.unlocks.map(u => `<div class="card"><div class="body">
-    <h3>${esc(u.title)}</h3><p class="muted">আনলক: ${u.unlocked_at || '-'} · ডেলিভারি: ${esc(u.delivery_status || 'pending')}</p></div></div>`).join('');
+  box.innerHTML = j.unlocks.map(u => {
+    const blocked = u.delivery_status === 'failed' || isBotBlockedError(u.delivery_error);
+    return `<div class="card"><div class="body">
+    <h3>${esc(u.title)}</h3><p class="muted">আনলক: ${u.unlocked_at || '-'} · ডেলিভারি: ${esc(u.delivery_status || 'pending')}</p>
+    ${blocked && u.delivery_id ? `<button class="btn-full" onclick="openDeliveryBot('${esc(u.delivery_id)}')">🤖 ডেলিভারি বট স্টার্ট করুন</button>` : ''}</div></div>`;}).join('');
 }
 function setNav(name){
   document.querySelectorAll('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.nav === name));
@@ -442,7 +482,7 @@ document.querySelectorAll('.nav-item').forEach(b => b.onclick = () => {
   } else if (n === 'guide'){
     setNav('guide');
     document.getElementById('sheet').innerHTML = `<h2>গাইড — ভিডিও দেখার নিয়ম</h2>
-      <p>১. পছন্দের ভিডিওটি খুঁজে বের করুন।<br>২. "আনলক করুন" বোতামে চাপ দিন।<br>৩. নির্ধারিত বিজ্ঞাপনগুলো দেখুন।<br>৪. আনলক হলে ডেলিভারি বট ফাইলটি পাঠিয়ে দেবে।</p>
+      <p>১. পছন্দের ভিডিওটি খুঁজে বের করুন।<br>২. "আনলক করুন" বোতামে চাপ দিন।<br>৩. নির্ধারিত বিজ্ঞাপনগুলো দেখুন।<br>৪. আনলক হলে ডেলিভারি বট ফাইলটি পাঠিয়ে দেবে।<br><br>ফাইল পেতে <b>@PremiumVideoHubDeliveryBot</b> বটটা আগে স্টার্ট করে রাখুন — বট স্টার্ট না করলে ফাইল পাঠানো যায় না।</p>
       <button class="btn-secondary" onclick="document.getElementById('modal').classList.add('hidden')">বন্ধ করুন</button>`;
     document.getElementById('modal').classList.remove('hidden');
   } else if (n === 'link'){
@@ -450,7 +490,7 @@ document.querySelectorAll('.nav-item').forEach(b => b.onclick = () => {
   } else setNav(n);
 });
 document.getElementById('modal').addEventListener('click', (e) => { if (e.target.id === 'modal') e.target.classList.add('hidden'); });
-loadCats(); loadContents(); loadCredits(); registerReferral(); loadAdsConfig().then(() => initMonetagInApp());
+loadCats(); loadContents(); loadCredits(); registerReferral(); loadAdsConfig();
 </script>
 </body>
 </html>
